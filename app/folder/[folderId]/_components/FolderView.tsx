@@ -150,6 +150,7 @@ export default function FolderView({ folderId }: FolderViewProps) {
             onToggleSelect={toggleSelect}
             onLoadMore={fetchNextPage}
             hasNextPage={hasNextPage}
+            isFetchingNextPage={isFetchingNextPage}
           />
         )}
       </div>

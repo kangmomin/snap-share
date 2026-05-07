@@ -11,6 +11,7 @@ interface ReelsViewProps {
   onToggleSelect: (id: string) => void;
   onLoadMore: () => void;
   hasNextPage: boolean | undefined;
+  isFetchingNextPage: boolean;
 }
 
 export default function ReelsView({
@@ -20,6 +21,7 @@ export default function ReelsView({
   onToggleSelect,
   onLoadMore,
   hasNextPage,
+  isFetchingNextPage,
 }: ReelsViewProps) {
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const [direction, setDirection] = useState(0);
@@ -27,12 +29,12 @@ export default function ReelsView({
 
   const currentImage = images[currentIndex];
 
-  // 마지막에서 2개 전에 다음 페이지 미리 로드
+  // 마지막에서 2개 전에 다음 페이지 미리 로드 (중복 요청 방지를 위해 isFetchingNextPage 확인)
   useEffect(() => {
-    if (hasNextPage && currentIndex >= images.length - 2) {
+    if (hasNextPage && !isFetchingNextPage && currentIndex >= images.length - 2) {
       onLoadMore();
     }
-  }, [currentIndex, images.length, hasNextPage, onLoadMore]);
+  }, [currentIndex, images.length, hasNextPage, isFetchingNextPage, onLoadMore]);
 
   function goToNext() {
     if (currentIndex < images.length - 1) {

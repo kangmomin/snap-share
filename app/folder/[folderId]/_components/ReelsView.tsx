@@ -1,0 +1,153 @@
+"use client";
+
+import { useState, useEffect, useRef } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import type { DriveImage } from "@/lib/drive";
+
+interface ReelsViewProps {
+  images: DriveImage[];
+  initialIndex: number;
+  selected: Set<string>;
+  onToggleSelect: (id: string) => void;
+  onLoadMore: () => void;
+  hasNextPage: boolean | undefined;
+}
+
+export default function ReelsView({
+  images,
+  initialIndex,
+  selected,
+  onToggleSelect,
+  onLoadMore,
+  hasNextPage,
+}: ReelsViewProps) {
+  const [currentIndex, setCurrentIndex] = useState(initialIndex);
+  const [direction, setDirection] = useState(0);
+  const touchStartY = useRef<number | null>(null);
+
+  const currentImage = images[currentIndex];
+
+  // 마지막에서 2개 전에 다음 페이지 미리 로드
+  useEffect(() => {
+    if (hasNextPage && currentIndex >= images.length - 2) {
+      onLoadMore();
+    }
+  }, [currentIndex, images.length, hasNextPage, onLoadMore]);
+
+  function goToNext() {
+    if (currentIndex < images.length - 1) {
+      setDirection(1);
+      setCurrentIndex((i) => i + 1);
+    }
+  }
+
+  function goToPrev() {
+    if (currentIndex > 0) {
+      setDirection(-1);
+      setCurrentIndex((i) => i - 1);
+    }
+  }
+
+  function handleTouchStart(e: React.TouchEvent) {
+    touchStartY.current = e.touches[0].clientY;
+  }
+
+  function handleTouchEnd(e: React.TouchEvent) {
+    if (touchStartY.current === null) return;
+    const diff = touchStartY.current - e.changedTouches[0].clientY;
+    // 위로 스와이프 → 다음
+    if (diff > 50) goToNext();
+    // 아래로 스와이프 → 이전
+    else if (diff < -50) goToPrev();
+    touchStartY.current = null;
+  }
+
+  if (!currentImage) return null;
+
+  const isSelected = selected.has(currentImage.id);
+
+  return (
+    <div
+      className="relative flex flex-1 flex-col overflow-hidden bg-black"
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+    >
+      <AnimatePresence initial={false} custom={direction} mode="popLayout">
+        <motion.div
+          key={currentImage.id}
+          custom={direction}
+          variants={{
+            enter: (d: number) => ({ y: d > 0 ? "100%" : "-100%", opacity: 0 }),
+            center: { y: "0%", opacity: 1 },
+            exit: (d: number) => ({ y: d > 0 ? "-100%" : "100%", opacity: 0 }),
+          }}
+          initial="enter"
+          animate="center"
+          exit="exit"
+          transition={{ duration: 0.3, ease: "easeInOut" }}
+          className="absolute inset-0 flex items-center justify-center"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={currentImage.fullUrl}
+            alt={currentImage.name}
+            className="max-h-full max-w-full object-contain"
+          />
+        </motion.div>
+      </AnimatePresence>
+
+      {/* 하단 UI */}
+      <div className="absolute bottom-4 left-0 right-0 flex items-center justify-between px-4">
+        <span className="text-xs text-white/70">
+          {currentIndex + 1} / {images.length}
+        </span>
+        {/* 하트 토글 */}
+        <button
+          onClick={() => onToggleSelect(currentImage.id)}
+          aria-label={isSelected ? "선택 해제" : "선택"}
+          className="transition-transform active:scale-90"
+        >
+          <HeartIcon filled={isSelected} />
+        </button>
+      </div>
+
+      {/* 키보드 네비게이션 (데스크톱) */}
+      {currentIndex > 0 && (
+        <button
+          onClick={goToPrev}
+          className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-black/40 p-2 text-white hover:bg-black/60"
+          aria-label="이전 이미지"
+        >
+          ▲
+        </button>
+      )}
+      {currentIndex < images.length - 1 && (
+        <button
+          onClick={goToNext}
+          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-black/40 p-2 text-white hover:bg-black/60"
+          aria-label="다음 이미지"
+        >
+          ▼
+        </button>
+      )}
+    </div>
+  );
+}
+
+function HeartIcon({ filled }: { filled: boolean }) {
+  return (
+    <svg
+      width="28"
+      height="28"
+      viewBox="0 0 24 24"
+      fill={filled ? "#ef4444" : "none"}
+      stroke={filled ? "#ef4444" : "white"}
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+    </svg>
+  );
+}

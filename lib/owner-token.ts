@@ -1,4 +1,4 @@
-import { db } from "@/lib/db/client";
+import { getDb } from "@/lib/db/client";
 import { accounts } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
 import { refreshGoogleAccessToken } from "@/lib/google-oauth";
@@ -18,7 +18,7 @@ export class OwnerTokenRevokedError extends Error {
  * @throws OwnerTokenRevokedError — refresh_token 없음 또는 갱신 실패
  */
 export async function getOwnerAccessToken(userId: string): Promise<string> {
-  const [account] = await db
+  const [account] = await getDb()
     .select()
     .from(accounts)
     .where(
@@ -46,7 +46,7 @@ export async function getOwnerAccessToken(userId: string): Promise<string> {
   try {
     const refreshed = await refreshGoogleAccessToken(account.refresh_token);
 
-    await db
+    await getDb()
       .update(accounts)
       .set({
         access_token: refreshed.accessToken,

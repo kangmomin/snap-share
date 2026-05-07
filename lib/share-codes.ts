@@ -1,4 +1,4 @@
-import { db } from "@/lib/db/client";
+import { getDb } from "@/lib/db/client";
 import { shareCodes, projects } from "@/lib/db/schema";
 import { eq, and, isNull, or, gt } from "drizzle-orm";
 import { customAlphabet } from "nanoid";
@@ -13,7 +13,7 @@ const codeAlphabet = customAlphabet(
 async function generateUniqueCode(): Promise<string> {
   for (let i = 0; i < 5; i++) {
     const candidate = codeAlphabet();
-    const existing = await db
+    const existing = await getDb()
       .select({ id: shareCodes.id })
       .from(shareCodes)
       .where(eq(shareCodes.code, candidate))
@@ -26,7 +26,7 @@ async function generateUniqueCode(): Promise<string> {
 export function listCodes(projectId: string, ownerUserId: string) {
   // owner 검증: projects 테이블과 조인하지 않고 getProject 를 먼저 호출한 후 사용하는 방식.
   // 직접 subquery 없이 simple join 로 처리한다.
-  return db
+  return getDb()
     .select({
       id: shareCodes.id,
       projectId: shareCodes.projectId,
@@ -63,7 +63,7 @@ export async function issueCode(
 
   const code = await generateUniqueCode();
 
-  const [created] = await db
+  const [created] = await getDb()
     .insert(shareCodes)
     .values({
       projectId,
@@ -91,7 +91,7 @@ export async function updateCode(
   const project = await getProject(projectId, ownerUserId);
   if (!project) return null;
 
-  const [updated] = await db
+  const [updated] = await getDb()
     .update(shareCodes)
     .set(input)
     .where(
@@ -114,7 +114,7 @@ export async function revokeCode(
   const project = await getProject(projectId, ownerUserId);
   if (!project) return false;
 
-  const [updated] = await db
+  const [updated] = await getDb()
     .update(shareCodes)
     .set({ revokedAt: new Date() })
     .where(
@@ -135,7 +135,7 @@ export async function revokeCode(
 export async function verifyCode(slug: string, code: string) {
   const now = new Date();
 
-  const [row] = await db
+  const [row] = await getDb()
     .select({
       codeId: shareCodes.id,
       project: {

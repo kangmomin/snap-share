@@ -1,21 +1,19 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { signIn } from "next-auth/react";
 
 const DISMISSED_KEY = "snapshare_login_dismissed";
 
-export function LoginRecommendModal() {
-  const [isVisible, setIsVisible] = useState(false);
-  const [dontShowAgain, setDontShowAgain] = useState(false);
+function isDismissed(): boolean {
+  if (typeof window === "undefined") return false;
+  return !!localStorage.getItem(DISMISSED_KEY);
+}
 
-  useEffect(() => {
-    // localStorage 에 dismissed 플래그 없으면 표시
-    const dismissed = localStorage.getItem(DISMISSED_KEY);
-    if (!dismissed) {
-      setIsVisible(true);
-    }
-  }, []);
+export function LoginRecommendModal() {
+  // 초기 상태를 lazy initializer 로 설정 — useEffect + setState 패턴 불필요
+  const [isVisible, setIsVisible] = useState(() => !isDismissed());
+  const [dontShowAgain, setDontShowAgain] = useState(false);
 
   function handleDismiss() {
     if (dontShowAgain) {

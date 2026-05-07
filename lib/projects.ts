@@ -1,4 +1,4 @@
-import { db } from "@/lib/db/client";
+import { getDb } from "@/lib/db/client";
 import { projects } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
 import { customAlphabet } from "nanoid";
@@ -13,7 +13,7 @@ const slugAlphabet = customAlphabet(
 async function generateUniqueSlug(): Promise<string> {
   for (let i = 0; i < 5; i++) {
     const candidate = slugAlphabet();
-    const existing = await db
+    const existing = await getDb()
       .select({ id: projects.id })
       .from(projects)
       .where(eq(projects.slug, candidate))
@@ -24,7 +24,7 @@ async function generateUniqueSlug(): Promise<string> {
 }
 
 export function listProjects(userId: string) {
-  return db
+  return getDb()
     .select()
     .from(projects)
     .where(eq(projects.userId, userId))
@@ -32,7 +32,7 @@ export function listProjects(userId: string) {
 }
 
 export async function getProject(projectId: string, ownerUserId: string) {
-  const [project] = await db
+  const [project] = await getDb()
     .select()
     .from(projects)
     .where(
@@ -43,7 +43,7 @@ export async function getProject(projectId: string, ownerUserId: string) {
 }
 
 export async function getProjectBySlug(slug: string) {
-  const [project] = await db
+  const [project] = await getDb()
     .select()
     .from(projects)
     .where(eq(projects.slug, slug))
@@ -68,7 +68,7 @@ export async function createProject(input: CreateProjectInput) {
 
   const slug = await generateUniqueSlug();
 
-  const [created] = await db
+  const [created] = await getDb()
     .insert(projects)
     .values({
       userId,
@@ -95,7 +95,7 @@ export async function updateProject(
   const project = await getProject(projectId, ownerUserId);
   if (!project) return null;
 
-  const [updated] = await db
+  const [updated] = await getDb()
     .update(projects)
     .set({
       ...input,
@@ -113,7 +113,7 @@ export async function deleteProject(projectId: string, ownerUserId: string) {
   const project = await getProject(projectId, ownerUserId);
   if (!project) return false;
 
-  await db
+  await getDb()
     .delete(projects)
     .where(
       and(eq(projects.id, projectId), eq(projects.userId, ownerUserId))

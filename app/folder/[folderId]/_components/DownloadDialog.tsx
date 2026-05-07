@@ -191,9 +191,14 @@ export function DownloadDialog({
     };
   }, [triggerRef]);
 
-  // a11y: Tab/Shift+Tab 포커스 트랩 — 다이얼로그 내부에서만 포커스 순환
+  // a11y: ESC 닫기 + Tab/Shift+Tab 포커스 트랩 — 다이얼로그 내부에서만 포커스 순환
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        handleCancel();
+        return;
+      }
       if (e.key !== "Tab") return;
 
       const dialog = dialogRef.current;
@@ -234,7 +239,7 @@ export function DownloadDialog({
 
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  }, [handleCancel]);
 
   return (
     <div
@@ -313,7 +318,14 @@ export function DownloadDialog({
               <span>{status === "downloading" ? "다운로드 중..." : "압축 중..."}</span>
               <span>{progress}%</span>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-700">
+            <div
+              className="h-2 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-700"
+              role="progressbar"
+              aria-valuenow={progress}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="다운로드 진행률"
+            >
               <div
                 className="h-full bg-blue-600 transition-all"
                 style={{ width: `${progress}%` }}
@@ -322,17 +334,20 @@ export function DownloadDialog({
           </div>
         )}
 
-        {status === "done" && (
-          <p className="mb-4 text-sm text-green-600">다운로드 완료!</p>
-        )}
+        {/* 상태 메시지 영역: aria-live 로 SR 즉시 안내 */}
+        <div role="status" aria-live="polite">
+          {status === "done" && (
+            <p className="mb-4 text-sm text-green-600">다운로드 완료!</p>
+          )}
 
-        {status === "error" && (
-          <p className="mb-4 text-sm text-red-500">{errorMsg}</p>
-        )}
+          {status === "error" && (
+            <p className="mb-4 text-sm text-red-500">{errorMsg}</p>
+          )}
 
-        {status === "cancelled" && (
-          <p className="mb-4 text-sm text-zinc-500">다운로드가 취소되었습니다.</p>
-        )}
+          {status === "cancelled" && (
+            <p className="mb-4 text-sm text-zinc-500">다운로드가 취소되었습니다.</p>
+          )}
+        </div>
 
         {/* 버튼 */}
         <div className="flex gap-3">

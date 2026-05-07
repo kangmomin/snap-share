@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
 import JSZip from "jszip";
 
 interface DownloadDialogProps {
@@ -8,24 +8,43 @@ interface DownloadDialogProps {
   onClose: () => void;
 }
 
-type DownloadStatus = "idle" | "downloading" | "zipping" | "done" | "error";
+type DownloadStatus =
+  | "idle"
+  | "downloading"
+  | "zipping"
+  | "done"
+  | "error"
+  | "cancelled";
+
+type DownloadMode = "zip" | "individual";
 
 export function DownloadDialog({ selectedIds, onClose }: DownloadDialogProps) {
   const [status, setStatus] = useState<DownloadStatus>("idle");
   const [progress, setProgress] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [mode, setMode] = useState<DownloadMode>("zip");
+  // ZIP 진행 중 fetch 와 JSZip 작업을 중단하기 위한 컨트롤러
+  const abortRef = useRef<AbortController | null>(null);
 
   const downloadAsZip = useCallback(async () => {
     setStatus("downloading");
     setProgress(0);
     setErrorMsg(null);
 
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     try {
       const zip = new JSZip();
 
       for (let i = 0; i < selectedIds.length; i++) {
+        if (controller.signal.aborted) {
+          throw new DOMException("Aborted", "AbortError");
+        }
         const id = selectedIds[i];
-        const res = await fetch(`/api/files/${id}/raw`);
+        const res = await fetch(`/api/files/${id}/raw`, {
+          signal: controller.signal,
+        });
         if (!res.ok) throw new Error(`파일 다운로드 실패: ${id}`);
 
         const blob = await res.blob();
@@ -40,12 +59,22 @@ export function DownloadDialog({ selectedIds, onClose }: DownloadDialogProps) {
         setProgress(Math.round(((i + 1) / selectedIds.length) * 80));
       }
 
+      if (controller.signal.aborted) {
+        throw new DOMException("Aborted", "AbortError");
+      }
+
       setStatus("zipping");
       setProgress(85);
 
+      // JSZip 자체에는 cancel API 가 없으므로 generateAsync 진행 콜백에서 abort 시그널 확인 후 throw
       const content = await zip.generateAsync(
         { type: "blob", compression: "DEFLATE", compressionOptions: { level: 3 } },
-        (meta) => setProgress(85 + Math.round(meta.percent * 0.15))
+        (meta) => {
+          if (controller.signal.aborted) {
+            throw new DOMException("Aborted", "AbortError");
+          }
+          setProgress(85 + Math.round(meta.percent * 0.15));
+        }
       );
 
       // 다운로드 트리거
@@ -59,10 +88,72 @@ export function DownloadDialog({ selectedIds, onClose }: DownloadDialogProps) {
       setStatus("done");
       setProgress(100);
     } catch (err) {
+      const error = err as Error;
+      if (
+        error.name === "AbortError" ||
+        controller.signal.aborted
+      ) {
+        setStatus("cancelled");
+      } else {
+        setStatus("error");
+        setErrorMsg(error.message);
+      }
+    } finally {
+      abortRef.current = null;
+    }
+  }, [selectedIds]);
+
+  /**
+   * 각 파일마다 동적 <a download> 를 생성/클릭해 순차 다운로드한다.
+   * 200ms 간격을 두는 이유: 한 번에 다수의 다운로드를 트리거하면
+   * 브라우저가 일부를 차단(특히 Chrome)하므로 약간의 간격이 필요하다.
+   */
+  const downloadIndividually = useCallback(async () => {
+    setStatus("downloading");
+    setProgress(0);
+    setErrorMsg(null);
+
+    try {
+      for (let i = 0; i < selectedIds.length; i++) {
+        const id = selectedIds[i];
+        const a = document.createElement("a");
+        a.href = `/api/files/${id}/raw`;
+        a.setAttribute("download", "");
+        // Safari 등 일부 브라우저는 DOM 에 부착되어 있어야 click 동작
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+
+        setProgress(Math.round(((i + 1) / selectedIds.length) * 100));
+
+        if (i < selectedIds.length - 1) {
+          await new Promise((resolve) => setTimeout(resolve, 200));
+        }
+      }
+
+      setStatus("done");
+      setProgress(100);
+    } catch (err) {
       setStatus("error");
       setErrorMsg((err as Error).message);
     }
   }, [selectedIds]);
+
+  const handleStart = useCallback(() => {
+    if (mode === "zip") void downloadAsZip();
+    else void downloadIndividually();
+  }, [mode, downloadAsZip, downloadIndividually]);
+
+  const handleCancel = useCallback(() => {
+    // 진행 중이면 abort, 아니면 그냥 닫기
+    if (abortRef.current) {
+      abortRef.current.abort();
+    } else if (status !== "downloading" && status !== "zipping") {
+      onClose();
+    }
+  }, [status, onClose]);
+
+  const inProgress = status === "downloading" || status === "zipping";
 
   return (
     <div
@@ -71,10 +162,10 @@ export function DownloadDialog({ selectedIds, onClose }: DownloadDialogProps) {
       aria-modal="true"
       aria-label="다운로드 옵션"
     >
-      {/* 오버레이 */}
+      {/* 오버레이 (진행 중에는 외부 클릭 무시) */}
       <div
         className="absolute inset-0 bg-black/50"
-        onClick={status === "downloading" || status === "zipping" ? undefined : onClose}
+        onClick={inProgress ? undefined : onClose}
       />
 
       <div className="relative w-full max-w-md rounded-t-2xl bg-white p-6 shadow-xl dark:bg-zinc-900 sm:rounded-2xl">
@@ -86,8 +177,54 @@ export function DownloadDialog({ selectedIds, onClose }: DownloadDialogProps) {
           선택된 이미지 {selectedIds.length}개를 다운로드합니다.
         </p>
 
+        {/* 다운로드 방식 선택 (idle / error / cancelled 상태에서만) */}
+        {(status === "idle" || status === "error" || status === "cancelled") && (
+          <fieldset className="mb-4 space-y-2">
+            <legend className="mb-2 text-sm font-medium text-zinc-700 dark:text-zinc-200">
+              다운로드 방식
+            </legend>
+            <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-zinc-200 p-3 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800">
+              <input
+                type="radio"
+                name="download-mode"
+                value="zip"
+                checked={mode === "zip"}
+                onChange={() => setMode("zip")}
+                className="mt-0.5"
+              />
+              <span className="text-sm">
+                <span className="font-medium text-zinc-900 dark:text-zinc-50">
+                  ZIP 한 파일
+                </span>
+                <span className="block text-xs text-zinc-500">
+                  하나의 압축 파일로 받습니다 (권장)
+                </span>
+              </span>
+            </label>
+            <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-zinc-200 p-3 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800">
+              <input
+                type="radio"
+                name="download-mode"
+                value="individual"
+                checked={mode === "individual"}
+                onChange={() => setMode("individual")}
+                className="mt-0.5"
+              />
+              <span className="text-sm">
+                <span className="font-medium text-zinc-900 dark:text-zinc-50">
+                  개별 파일
+                </span>
+                <span className="block text-xs text-zinc-500">
+                  파일을 하나씩 다운로드합니다. 브라우저 설정에 따라 차단될 수
+                  있습니다.
+                </span>
+              </span>
+            </label>
+          </fieldset>
+        )}
+
         {/* 진행률 */}
-        {(status === "downloading" || status === "zipping") && (
+        {inProgress && (
           <div className="mb-4">
             <div className="mb-1 flex justify-between text-xs text-zinc-500">
               <span>{status === "downloading" ? "다운로드 중..." : "압축 중..."}</span>
@@ -110,26 +247,20 @@ export function DownloadDialog({ selectedIds, onClose }: DownloadDialogProps) {
           <p className="mb-4 text-sm text-red-500">{errorMsg}</p>
         )}
 
+        {status === "cancelled" && (
+          <p className="mb-4 text-sm text-zinc-500">다운로드가 취소되었습니다.</p>
+        )}
+
         {/* 버튼 */}
         <div className="flex gap-3">
-          {/* 개별 파일 다운로드 (첫 번째 파일만 또는 선택 단건 시) */}
-          {selectedIds.length === 1 && status === "idle" && (
-            <a
-              href={`/api/files/${selectedIds[0]}/raw`}
-              download
-              className="flex-1 rounded-full border border-zinc-300 py-2 text-center text-sm hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
-              onClick={onClose}
-            >
-              개별 다운로드
-            </a>
-          )}
-
-          {(status === "idle" || status === "error") && (
+          {(status === "idle" ||
+            status === "error" ||
+            status === "cancelled") && (
             <button
-              onClick={downloadAsZip}
+              onClick={handleStart}
               className="flex-1 rounded-full bg-blue-600 py-2 text-sm font-medium text-white hover:bg-blue-700 transition-colors"
             >
-              ZIP으로 다운로드
+              {mode === "zip" ? "ZIP으로 다운로드" : "개별 다운로드"}
             </button>
           )}
 
@@ -143,9 +274,10 @@ export function DownloadDialog({ selectedIds, onClose }: DownloadDialogProps) {
           )}
         </div>
 
-        {status !== "downloading" && status !== "zipping" && status !== "done" && (
+        {/* 취소 버튼: 진행 중일 때도 노출되어야 abort 가능 */}
+        {status !== "done" && (
           <button
-            onClick={onClose}
+            onClick={handleCancel}
             className="mt-3 w-full rounded-full py-2 text-sm text-zinc-400 hover:text-zinc-600"
           >
             취소

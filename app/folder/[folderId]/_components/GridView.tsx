@@ -228,10 +228,11 @@ function GridItem({ image, isSelected, onToggleSelect, onOpenReels, itemRef }: G
         aria-label={`${image.name} 크게 보기`}
         className="block h-full w-full"
       >
+        {/* a11y: 부모 button 의 aria-label 이 이미지 이름을 제공하므로 img alt 는 빈 문자열로 두어 SR 중복 발화를 방지 */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={image.thumbnailUrl}
-          alt={image.name}
+          alt=""
           className="h-full w-full object-cover transition-transform group-hover:scale-105 cursor-pointer"
           loading="lazy"
           draggable={false}

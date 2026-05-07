@@ -66,7 +66,7 @@ export function HomeClient({ session }: HomeClientProps) {
             <span>{session.user?.name ?? session.user?.email} 로 로그인됨</span>
             <button
               onClick={() => signOut()}
-              className="text-zinc-400 hover:text-zinc-600 transition-colors"
+              className="text-zinc-600 hover:text-zinc-800 transition-colors dark:text-zinc-400 dark:hover:text-zinc-200"
             >
               로그아웃
             </button>

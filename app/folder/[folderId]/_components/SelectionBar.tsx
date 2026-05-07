@@ -35,7 +35,7 @@ export function SelectionBar({
           </button>
           <button
             onClick={onClear}
-            className="text-xs text-zinc-400 hover:text-zinc-600"
+            className="text-xs text-zinc-600 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
           >
             선택 해제
           </button>

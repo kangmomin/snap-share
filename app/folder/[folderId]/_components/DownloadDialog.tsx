@@ -376,7 +376,7 @@ export function DownloadDialog({
         {status !== "done" && (
           <button
             onClick={handleCancel}
-            className="mt-3 w-full rounded-full py-2 text-sm text-zinc-400 hover:text-zinc-600"
+            className="mt-3 w-full rounded-full py-2 text-sm text-zinc-600 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
           >
             취소
           </button>

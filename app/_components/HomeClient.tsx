@@ -85,10 +85,18 @@ export function HomeClient({ session }: HomeClientProps) {
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               placeholder="https://drive.google.com/drive/folders/..."
+              aria-invalid={!!error}
+              aria-describedby={error ? "folder-url-error" : undefined}
               className="w-full rounded-lg border border-zinc-300 px-4 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
             />
             {error && (
-              <p className="text-sm text-red-500">{error}</p>
+              <p
+                id="folder-url-error"
+                role="alert"
+                className="text-sm text-red-500"
+              >
+                {error}
+              </p>
             )}
             <button
               type="submit"

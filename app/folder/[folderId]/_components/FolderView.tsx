@@ -53,6 +53,14 @@ export default function FolderView({ folderId }: FolderViewProps) {
     });
   }
 
+  function bulkSelect(ids: string[]) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      ids.forEach((id) => next.add(id));
+      return next;
+    });
+  }
+
   function selectAll() {
     setSelected(new Set(allImages.map((img) => img.id)));
   }
@@ -125,6 +133,7 @@ export default function FolderView({ folderId }: FolderViewProps) {
             images={allImages}
             selected={selected}
             onToggleSelect={toggleSelect}
+            onBulkSelect={bulkSelect}
             onLoadMore={fetchNextPage}
             hasNextPage={hasNextPage}
             isFetchingNextPage={isFetchingNextPage}

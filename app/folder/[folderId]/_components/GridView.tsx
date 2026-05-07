@@ -1,37 +1,170 @@
 "use client";
 
+import { useRef, useState, useCallback, useEffect } from "react";
 import type { DriveImage } from "@/lib/drive";
 
 interface GridViewProps {
   images: DriveImage[];
   selected: Set<string>;
   onToggleSelect: (id: string) => void;
+  onBulkSelect?: (ids: string[]) => void;
   onLoadMore: () => void;
   hasNextPage: boolean | undefined;
   isFetchingNextPage: boolean;
   onOpenReels: (index: number) => void;
 }
 
+interface DragRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** 두 사각형이 교차하는지 확인 */
+function rectsIntersect(a: DOMRect, b: DragRect): boolean {
+  return !(
+    a.right < b.x ||
+    a.left > b.x + b.width ||
+    a.bottom < b.y ||
+    a.top > b.y + b.height
+  );
+}
+
 export default function GridView({
   images,
   selected,
   onToggleSelect,
+  onBulkSelect,
   onLoadMore,
   hasNextPage,
   isFetchingNextPage,
   onOpenReels,
 }: GridViewProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const itemRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const dragStart = useRef<{ x: number; y: number } | null>(null);
+  const [dragRect, setDragRect] = useState<DragRect | null>(null);
+  const isDragging = useRef(false);
+
+  const getContainerOffset = useCallback(() => {
+    return containerRef.current?.getBoundingClientRect() ?? { left: 0, top: 0, x: 0, y: 0 };
+  }, []);
+
+  const handlePointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    // 체크박스 버튼 클릭은 드래그 시작 제외
+    if ((e.target as HTMLElement).closest("button")) return;
+    // 스크롤 컨테이너 내부의 img 클릭도 제외 (릴스 열기 용)
+    if ((e.target as HTMLElement).tagName === "IMG") return;
+
+    const container = containerRef.current;
+    if (!container) return;
+
+    const containerRect = container.getBoundingClientRect();
+    dragStart.current = {
+      x: e.clientX - containerRect.left + container.scrollLeft,
+      y: e.clientY - containerRect.top + container.scrollTop,
+    };
+    isDragging.current = false;
+    container.setPointerCapture(e.pointerId);
+  }, []);
+
+  const handlePointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragStart.current) return;
+    const container = containerRef.current;
+    if (!container) return;
+
+    const containerRect = container.getBoundingClientRect();
+    const currentX = e.clientX - containerRect.left + container.scrollLeft;
+    const currentY = e.clientY - containerRect.top + container.scrollTop;
+
+    const dx = Math.abs(currentX - dragStart.current.x);
+    const dy = Math.abs(currentY - dragStart.current.y);
+
+    // 5px 이상 움직여야 드래그로 인식
+    if (!isDragging.current && (dx > 5 || dy > 5)) {
+      isDragging.current = true;
+    }
+
+    if (!isDragging.current) return;
+
+    const x = Math.min(currentX, dragStart.current.x);
+    const y = Math.min(currentY, dragStart.current.y);
+    const width = Math.abs(currentX - dragStart.current.x);
+    const height = Math.abs(currentY - dragStart.current.y);
+
+    setDragRect({ x, y, width, height });
+  }, []);
+
+  const handlePointerUp = useCallback(() => {
+    if (isDragging.current && dragRect && onBulkSelect) {
+      const container = containerRef.current;
+      if (container) {
+        const containerRect = container.getBoundingClientRect();
+        // dragRect 는 scroll-relative 좌표 → 뷰포트 좌표로 변환
+        const viewportRect: DragRect = {
+          x: dragRect.x + containerRect.left - container.scrollLeft,
+          y: dragRect.y + containerRect.top - container.scrollTop,
+          width: dragRect.width,
+          height: dragRect.height,
+        };
+
+        const intersectedIds: string[] = [];
+        itemRefs.current.forEach((el, id) => {
+          const elRect = el.getBoundingClientRect();
+          if (rectsIntersect(elRect, viewportRect)) {
+            intersectedIds.push(id);
+          }
+        });
+
+        if (intersectedIds.length > 0) {
+          onBulkSelect(intersectedIds);
+        }
+      }
+    }
+
+    dragStart.current = null;
+    isDragging.current = false;
+    setDragRect(null);
+  }, [dragRect, onBulkSelect]);
+
+  // ESC 키로 드래그 취소
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape" && isDragging.current) {
+        dragStart.current = null;
+        isDragging.current = false;
+        setDragRect(null);
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
   return (
-    <div className="grid grid-cols-2 gap-1 overflow-auto p-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+    <div
+      ref={containerRef}
+      className="relative grid grid-cols-2 gap-1 overflow-auto p-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 select-none"
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerLeave={handlePointerUp}
+    >
       {images.map((img, index) => (
         <GridItem
           key={img.id}
           image={img}
+          index={index}
           isSelected={selected.has(img.id)}
           onToggleSelect={() => onToggleSelect(img.id)}
           onOpenReels={() => onOpenReels(index)}
+          itemRef={(el) => {
+            if (el) itemRefs.current.set(img.id, el);
+            else itemRefs.current.delete(img.id);
+          }}
         />
       ))}
+
       {hasNextPage && (
         <button
           onClick={onLoadMore}
@@ -41,27 +174,46 @@ export default function GridView({
           {isFetchingNextPage ? "불러오는 중..." : "더 보기"}
         </button>
       )}
+
+      {/* 드래그 선택 박스 오버레이 */}
+      {dragRect && isDragging.current && (
+        <div
+          className="pointer-events-none absolute border-2 border-blue-500 bg-blue-500/10"
+          style={{
+            left: dragRect.x,
+            top: dragRect.y,
+            width: dragRect.width,
+            height: dragRect.height,
+          }}
+        />
+      )}
     </div>
   );
 }
 
 interface GridItemProps {
   image: DriveImage;
+  index: number;
   isSelected: boolean;
   onToggleSelect: () => void;
   onOpenReels: () => void;
+  itemRef: (el: HTMLDivElement | null) => void;
 }
 
-function GridItem({ image, isSelected, onToggleSelect, onOpenReels }: GridItemProps) {
+function GridItem({ image, isSelected, onToggleSelect, onOpenReels, itemRef }: GridItemProps) {
   return (
-    <div className="group relative aspect-square overflow-hidden rounded bg-zinc-100 dark:bg-zinc-800">
+    <div
+      ref={itemRef}
+      className="group relative aspect-square overflow-hidden rounded bg-zinc-100 dark:bg-zinc-800"
+    >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={image.thumbnailUrl}
         alt={image.name}
-        className="h-full w-full object-cover transition-transform group-hover:scale-105"
+        className="h-full w-full object-cover transition-transform group-hover:scale-105 cursor-pointer"
         loading="lazy"
         onClick={onOpenReels}
+        draggable={false}
       />
       {/* 선택 체크박스 */}
       <button
@@ -78,7 +230,14 @@ function GridItem({ image, isSelected, onToggleSelect, onOpenReels }: GridItemPr
       >
         {isSelected && (
           <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
-            <path d="M10 3L5 8.5 2 5.5" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            <path
+              d="M10 3L5 8.5 2 5.5"
+              stroke="currentColor"
+              strokeWidth="2"
+              fill="none"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
           </svg>
         )}
       </button>

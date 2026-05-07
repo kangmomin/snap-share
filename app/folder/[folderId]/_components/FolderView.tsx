@@ -190,6 +190,7 @@ export function FolderView({ folderId }: FolderViewProps) {
             onLoadMore={fetchNextPage}
             hasNextPage={hasNextPage}
             isFetchingNextPage={isFetchingNextPage}
+            onExitReels={() => setViewMode("grid")}
           />
         )}
       </div>

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { X } from "lucide-react";
 import type { DriveImage } from "@/lib/drive";
 
 interface ReelsViewProps {
@@ -12,6 +13,8 @@ interface ReelsViewProps {
   onLoadMore: () => void;
   hasNextPage: boolean | undefined;
   isFetchingNextPage: boolean;
+  /** ESC 또는 X 버튼으로 그리드 모드로 복귀 */
+  onExitReels?: () => void;
 }
 
 export function ReelsView({
@@ -22,6 +25,7 @@ export function ReelsView({
   onLoadMore,
   hasNextPage,
   isFetchingNextPage,
+  onExitReels,
 }: ReelsViewProps) {
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const [direction, setDirection] = useState(0);
@@ -35,6 +39,53 @@ export function ReelsView({
       onLoadMore();
     }
   }, [currentIndex, images.length, hasNextPage, isFetchingNextPage, onLoadMore]);
+
+  // 키보드 네비게이션 (a11y): ↓ 다음, ↑ 이전, ESC 그리드 복귀
+  // 끝 인덱스에서 ↓ 입력 시 hasNextPage 가 있으면 추가 fetch 트리거.
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      // input/textarea 등 포커스 시에는 무시
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        if (currentIndex < images.length - 1) {
+          setDirection(1);
+          setCurrentIndex((i) => i + 1);
+        } else if (hasNextPage && !isFetchingNextPage) {
+          // 끝에서 더 있으면 다음 페이지 요청 (도착하면 useEffect 가 prefetch 처리)
+          onLoadMore();
+        }
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        if (currentIndex > 0) {
+          setDirection(-1);
+          setCurrentIndex((i) => i - 1);
+        }
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        onExitReels?.();
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [
+    currentIndex,
+    images.length,
+    hasNextPage,
+    isFetchingNextPage,
+    onLoadMore,
+    onExitReels,
+  ]);
 
   function goToNext() {
     if (currentIndex < images.length - 1) {
@@ -74,6 +125,22 @@ export function ReelsView({
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
+      {/* 상단 바: 카운터 + 닫기 버튼 (그라디언트 배경으로 가독성 확보) */}
+      <div className="absolute top-0 inset-x-0 z-10 flex items-center justify-between p-4 bg-gradient-to-b from-black/60 to-transparent text-white">
+        <span className="text-sm font-medium" aria-live="polite">
+          {currentIndex + 1} / {images.length}
+        </span>
+        {onExitReels && (
+          <button
+            onClick={onExitReels}
+            aria-label="릴스 닫기"
+            className="rounded-full p-1 hover:bg-white/10 transition-colors"
+          >
+            <X size={24} aria-hidden="true" />
+          </button>
+        )}
+      </div>
+
       <AnimatePresence initial={false} custom={direction} mode="popLayout">
         <motion.div
           key={currentImage.id}
@@ -98,12 +165,8 @@ export function ReelsView({
         </motion.div>
       </AnimatePresence>
 
-      {/* 하단 UI */}
-      <div className="absolute bottom-4 left-0 right-0 flex items-center justify-between px-4">
-        <span className="text-xs text-white/70">
-          {currentIndex + 1} / {images.length}
-        </span>
-        {/* 하트 토글 */}
+      {/* 하단 UI: 하트(선택) 토글만 (카운터는 상단으로 이동) */}
+      <div className="absolute bottom-4 left-0 right-0 flex items-center justify-end px-4">
         <button
           onClick={() => onToggleSelect(currentImage.id)}
           aria-label={isSelected ? "선택 해제" : "선택"}

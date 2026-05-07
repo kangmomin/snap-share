@@ -15,10 +15,16 @@ export interface ListImagesResult {
   nextPageToken: string | null;
 }
 
-/** thumbnailLink 의 =s220 을 원하는 크기로 교체한다 */
+/**
+ * thumbnailLink 의 =s220 을 원하는 크기로 교체한다.
+ *
+ * Drive 가 반환하는 thumbnailLink 는 보통 `...=s220` 형태이지만, 향후 쿼리
+ * 파라미터(`?...`) 가 붙는 케이스에도 대응하도록 정규식을 확장한다.
+ * 예: `https://lh3.googleusercontent.com/.../=s220?authuser=0`
+ */
 function resizeThumbnail(link: string | null | undefined, size: number): string {
   if (!link) return "";
-  return link.replace(/=s\d+$/, `=s${size}`);
+  return link.replace(/=s\d+(\?.*)?$/, `=s${size}$1`);
 }
 
 /** Google Drive 클라이언트를 accessToken 으로 초기화한다 */

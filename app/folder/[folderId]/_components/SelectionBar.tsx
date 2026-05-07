@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { DownloadDialog } from "./DownloadDialog";
 
 interface SelectionBarProps {
@@ -17,6 +17,8 @@ export function SelectionBar({
   onClear,
 }: SelectionBarProps) {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  // a11y: 다이얼로그가 닫힐 때 포커스를 다운로드 트리거 버튼으로 복귀시키기 위한 ref
+  const downloadButtonRef = useRef<HTMLButtonElement>(null);
 
   return (
     <>
@@ -39,6 +41,7 @@ export function SelectionBar({
           </button>
         </div>
         <button
+          ref={downloadButtonRef}
           onClick={() => setIsDialogOpen(true)}
           className="rounded-full bg-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-blue-700 transition-colors"
         >
@@ -50,6 +53,7 @@ export function SelectionBar({
         <DownloadDialog
           selectedIds={selectedIds}
           onClose={() => setIsDialogOpen(false)}
+          triggerRef={downloadButtonRef}
         />
       )}
     </>

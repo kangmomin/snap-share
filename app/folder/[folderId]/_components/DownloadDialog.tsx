@@ -1,11 +1,16 @@
 "use client";
 
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useRef, useEffect, type RefObject } from "react";
 import JSZip from "jszip";
 
 interface DownloadDialogProps {
   selectedIds: string[];
   onClose: () => void;
+  /**
+   * 다이얼로그 닫힘 시 포커스를 복귀시킬 트리거 요소.
+   * a11y: 모달 닫힘 후 키보드 사용자가 흐름을 잃지 않도록 직전 트리거(다운로드 버튼)로 포커스 이동.
+   */
+  triggerRef?: RefObject<HTMLButtonElement | null>;
 }
 
 type DownloadStatus =
@@ -18,7 +23,11 @@ type DownloadStatus =
 
 type DownloadMode = "zip" | "individual";
 
-export function DownloadDialog({ selectedIds, onClose }: DownloadDialogProps) {
+export function DownloadDialog({
+  selectedIds,
+  onClose,
+  triggerRef,
+}: DownloadDialogProps) {
   const [status, setStatus] = useState<DownloadStatus>("idle");
   const [progress, setProgress] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -28,6 +37,8 @@ export function DownloadDialog({ selectedIds, onClose }: DownloadDialogProps) {
   // 개별 다운로드 모드는 AbortController 로 중단할 수 없는 동기 click 트리거이므로
   // 별도의 boolean ref 로 다음 iteration 진입 전 취소 여부를 확인한다.
   const cancelledRef = useRef<boolean>(false);
+  // a11y: 다이얼로그 컨테이너 ref. 마운트 시 포커스 이동 + 포커스 트랩 기준점.
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   const downloadAsZip = useCallback(async () => {
     setStatus("downloading");
@@ -170,9 +181,66 @@ export function DownloadDialog({ selectedIds, onClose }: DownloadDialogProps) {
 
   const inProgress = status === "downloading" || status === "zipping";
 
+  // a11y: 마운트 시 다이얼로그 컨테이너로 포커스 이동, 닫힘 시 트리거로 복귀
+  useEffect(() => {
+    dialogRef.current?.focus();
+    const previousTrigger = triggerRef?.current ?? null;
+    return () => {
+      // unmount 시점에 트리거가 여전히 DOM 에 있으면 포커스 복귀
+      previousTrigger?.focus();
+    };
+  }, [triggerRef]);
+
+  // a11y: Tab/Shift+Tab 포커스 트랩 — 다이얼로그 내부에서만 포커스 순환
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key !== "Tab") return;
+
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+
+      // 다이얼로그 내부에서 포커스 가능한 요소만 추출 (disabled, tabindex=-1 제외)
+      const focusables = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter((el) => !el.hasAttribute("disabled"));
+
+      if (focusables.length === 0) {
+        // 포커스 가능한 요소가 없다면 컨테이너 자체에 포커스 유지
+        e.preventDefault();
+        dialog.focus();
+        return;
+      }
+
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement as HTMLElement | null;
+
+      if (e.shiftKey) {
+        // Shift+Tab: 첫 요소(또는 컨테이너) → 마지막 요소로 순환
+        if (active === first || active === dialog || !dialog.contains(active)) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else {
+        // Tab: 마지막 요소 → 첫 요소로 순환
+        if (active === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    }
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center"
+      ref={dialogRef}
+      tabIndex={-1}
+      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center outline-none"
       role="dialog"
       aria-modal="true"
       aria-label="다운로드 옵션"

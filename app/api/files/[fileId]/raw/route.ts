@@ -54,7 +54,7 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
 
   try {
     const { stream, mimeType, name } = await getFileStream(
-      token.accessToken,
+      { accessToken: token.accessToken },
       fileId
     );
 

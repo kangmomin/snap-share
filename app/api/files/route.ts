@@ -87,7 +87,7 @@ export async function GET(req: NextRequest) {
 
   try {
     const result = await listImages(
-      token.accessToken,
+      { accessToken: token.accessToken },
       folderId,
       pageSize,
       pageToken

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
@@ -229,12 +229,7 @@ interface FolderErrorViewProps {
 function FolderErrorView({ error, onRetry, onGoHome }: FolderErrorViewProps) {
   // 401 은 즉시 재인증 트리거 (안내 메시지만 짧게 보여주고 곧 리다이렉트됨)
   if (error instanceof DriveApiError && error.status === 401) {
-    void signIn("google");
-    return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center p-8">
-        <p className="text-zinc-500">로그인 페이지로 이동합니다...</p>
-      </div>
-    );
+    return <UnauthorizedRedirect />;
   }
 
   if (error instanceof DriveApiError && error.status === 403) {
@@ -282,6 +277,23 @@ function FolderErrorView({ error, onRetry, onGoHome }: FolderErrorViewProps) {
       >
         다시 시도
       </button>
+    </div>
+  );
+}
+
+/**
+ * 401(미인증) 시 마운트 직후 NextAuth signIn 으로 리다이렉트한다.
+ * render body 에서 직접 signIn 을 호출하면 매 렌더마다 부수효과가 발생하므로
+ * useEffect 로 분리하여 마운트 시 단 한 번만 트리거되도록 한다.
+ */
+function UnauthorizedRedirect() {
+  useEffect(() => {
+    void signIn("google");
+  }, []);
+
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center p-8">
+      <p className="text-zinc-500">로그인 페이지로 이동합니다...</p>
     </div>
   );
 }

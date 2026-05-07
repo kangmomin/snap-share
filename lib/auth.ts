@@ -1,37 +1,13 @@
 import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
-
-/** Google OAuth access token 갱신 */
-async function refreshAccessToken(refreshToken: string) {
-  const response = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      client_id: process.env.GOOGLE_CLIENT_ID ?? "",
-      client_secret: process.env.GOOGLE_CLIENT_SECRET ?? "",
-      grant_type: "refresh_token",
-      refresh_token: refreshToken,
-    }),
-  });
-
-  if (!response.ok) {
-    throw new Error("Failed to refresh access token");
-  }
-
-  const data = (await response.json()) as {
-    access_token: string;
-    expires_in: number;
-    token_type: string;
-  };
-
-  return {
-    accessToken: data.access_token,
-    // expires_in 은 초 단위 — Date.now() 와 비교하려면 초 단위로 변환
-    expiresAt: Math.floor(Date.now() / 1000) + data.expires_in,
-  };
-}
+import { DrizzleAdapter } from "@auth/drizzle-adapter";
+import { db } from "@/lib/db/client";
+import { accounts } from "@/lib/db/schema";
+import { eq, and } from "drizzle-orm";
+import { refreshGoogleAccessToken } from "@/lib/google-oauth";
 
 const nextAuth = NextAuth({
+  adapter: DrizzleAdapter(db),
   providers: [
     Google({
       clientId: process.env.GOOGLE_CLIENT_ID ?? "",
@@ -77,7 +53,25 @@ const nextAuth = NextAuth({
       }
 
       try {
-        const refreshed = await refreshAccessToken(token.refreshToken);
+        const refreshed = await refreshGoogleAccessToken(token.refreshToken);
+
+        // accounts 테이블의 access_token / expires_at 도 업데이트
+        // (getOwnerAccessToken 이 DB 에서 최신 토큰을 읽을 수 있도록)
+        if (token.sub) {
+          await db
+            .update(accounts)
+            .set({
+              access_token: refreshed.accessToken,
+              expires_at: refreshed.expiresAt,
+            })
+            .where(
+              and(
+                eq(accounts.userId, token.sub),
+                eq(accounts.provider, "google")
+              )
+            );
+        }
+
         return {
           ...token,
           accessToken: refreshed.accessToken,

@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import FolderView from "./_components/FolderView";
+import { FolderView } from "./_components/FolderView";
 
 type Props = {
   params: Promise<{ folderId: string }>;

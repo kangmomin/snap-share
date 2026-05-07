@@ -10,7 +10,7 @@ interface DownloadDialogProps {
 
 type DownloadStatus = "idle" | "downloading" | "zipping" | "done" | "error";
 
-export default function DownloadDialog({ selectedIds, onClose }: DownloadDialogProps) {
+export function DownloadDialog({ selectedIds, onClose }: DownloadDialogProps) {
   const [status, setStatus] = useState<DownloadStatus>("idle");
   const [progress, setProgress] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);

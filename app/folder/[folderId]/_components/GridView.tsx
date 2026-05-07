@@ -31,7 +31,7 @@ function rectsIntersect(a: DOMRect, b: DragRect): boolean {
   );
 }
 
-export default function GridView({
+export function GridView({
   images,
   selected,
   onToggleSelect,

@@ -3,9 +3,9 @@
 import { useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import type { DriveImage, ListImagesResult } from "@/lib/drive";
-import GridView from "./GridView";
-import ReelsView from "./ReelsView";
-import SelectionBar from "./SelectionBar";
+import { GridView } from "./GridView";
+import { ReelsView } from "./ReelsView";
+import { SelectionBar } from "./SelectionBar";
 
 interface FolderViewProps {
   folderId: string;
@@ -28,7 +28,7 @@ async function fetchImages(
   return res.json() as Promise<ListImagesResult>;
 }
 
-export default function FolderView({ folderId }: FolderViewProps) {
+export function FolderView({ folderId }: FolderViewProps) {
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [reelsIndex, setReelsIndex] = useState(0);

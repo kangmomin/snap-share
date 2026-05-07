@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import DownloadDialog from "./DownloadDialog";
+import { DownloadDialog } from "./DownloadDialog";
 
 interface SelectionBarProps {
   selectedIds: string[];
@@ -10,7 +10,7 @@ interface SelectionBarProps {
   onClear: () => void;
 }
 
-export default function SelectionBar({
+export function SelectionBar({
   selectedIds,
   totalCount,
   onSelectAll,

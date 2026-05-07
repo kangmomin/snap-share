@@ -8,7 +8,7 @@ interface ProvidersProps {
   children: ReactNode;
 }
 
-export default function Providers({ children }: ProvidersProps) {
+export function Providers({ children }: ProvidersProps) {
   // 클라이언트마다 독립적인 QueryClient 인스턴스 유지
   const [queryClient] = useState(
     () =>

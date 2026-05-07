@@ -1,5 +1,5 @@
 import { auth } from "@/lib/auth";
-import HomeClient from "./_components/HomeClient";
+import { HomeClient } from "./_components/HomeClient";
 
 export default async function HomePage() {
   const session = await auth();

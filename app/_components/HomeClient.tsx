@@ -10,7 +10,7 @@ interface HomeClientProps {
   session: Session | null;
 }
 
-export default function HomeClient({ session }: HomeClientProps) {
+export function HomeClient({ session }: HomeClientProps) {
   const router = useRouter();
   const [url, setUrl] = useState("");
   const [error, setError] = useState<string | null>(null);

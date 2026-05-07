@@ -14,7 +14,7 @@ interface ReelsViewProps {
   isFetchingNextPage: boolean;
 }
 
-export default function ReelsView({
+export function ReelsView({
   images,
   initialIndex,
   selected,

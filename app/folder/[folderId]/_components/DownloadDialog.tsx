@@ -25,6 +25,9 @@ export function DownloadDialog({ selectedIds, onClose }: DownloadDialogProps) {
   const [mode, setMode] = useState<DownloadMode>("zip");
   // ZIP 진행 중 fetch 와 JSZip 작업을 중단하기 위한 컨트롤러
   const abortRef = useRef<AbortController | null>(null);
+  // 개별 다운로드 모드는 AbortController 로 중단할 수 없는 동기 click 트리거이므로
+  // 별도의 boolean ref 로 다음 iteration 진입 전 취소 여부를 확인한다.
+  const cancelledRef = useRef<boolean>(false);
 
   const downloadAsZip = useCallback(async () => {
     setStatus("downloading");
@@ -112,6 +115,7 @@ export function DownloadDialog({ selectedIds, onClose }: DownloadDialogProps) {
     setStatus("downloading");
     setProgress(0);
     setErrorMsg(null);
+    cancelledRef.current = false;
 
     try {
       for (let i = 0; i < selectedIds.length; i++) {
@@ -128,6 +132,11 @@ export function DownloadDialog({ selectedIds, onClose }: DownloadDialogProps) {
 
         if (i < selectedIds.length - 1) {
           await new Promise((resolve) => setTimeout(resolve, 200));
+          // 대기 후 취소 여부 확인 → 다음 iteration 진입 전 중단
+          if (cancelledRef.current) {
+            setStatus("cancelled");
+            return;
+          }
         }
       }
 
@@ -147,8 +156,14 @@ export function DownloadDialog({ selectedIds, onClose }: DownloadDialogProps) {
   const handleCancel = useCallback(() => {
     // 진행 중이면 abort, 아니면 그냥 닫기
     if (abortRef.current) {
+      // ZIP 모드: AbortController 로 fetch/JSZip 중단
       abortRef.current.abort();
-    } else if (status !== "downloading" && status !== "zipping") {
+    } else if (status === "downloading") {
+      // 개별 다운로드 모드: 진행 중이지만 abortRef 가 없는 경우
+      // → cancelledRef 로 다음 iteration 진입을 막는다.
+      cancelledRef.current = true;
+      setStatus("cancelled");
+    } else if (status !== "zipping") {
       onClose();
     }
   }, [status, onClose]);

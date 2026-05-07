@@ -47,10 +47,6 @@ export default function GridView({
   const [dragRect, setDragRect] = useState<DragRect | null>(null);
   const isDragging = useRef(false);
 
-  const getContainerOffset = useCallback(() => {
-    return containerRef.current?.getBoundingClientRect() ?? { left: 0, top: 0, x: 0, y: 0 };
-  }, []);
-
   const handlePointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     // 체크박스 버튼 클릭은 드래그 시작 제외
     if ((e.target as HTMLElement).closest("button")) return;
@@ -175,8 +171,8 @@ export default function GridView({
         </button>
       )}
 
-      {/* 드래그 선택 박스 오버레이 */}
-      {dragRect && isDragging.current && (
+      {/* 드래그 선택 박스 오버레이 (dragRect 가 set 되는 시점이 곧 isDragging=true) */}
+      {dragRect && (
         <div
           className="pointer-events-none absolute border-2 border-blue-500 bg-blue-500/10"
           style={{

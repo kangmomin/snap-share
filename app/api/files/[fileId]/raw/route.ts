@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getToken } from "next-auth/jwt";
 import { getFileStream } from "@/lib/drive";
 
+export const runtime = "nodejs";
+
 // googleapis 응답 스트림을 Web ReadableStream 으로 변환하는 헬퍼
 function nodeStreamToWeb(nodeStream: NodeJS.ReadableStream): ReadableStream<Uint8Array> {
   return new ReadableStream<Uint8Array>({
@@ -28,6 +30,11 @@ type RouteContext = {
 export async function GET(req: NextRequest, ctx: RouteContext) {
   // Next.js 15+ 에서 params 는 Promise
   const { fileId } = await ctx.params;
+
+  // Drive API ID injection 방지: 영숫자와 _- 만 허용
+  if (!/^[a-zA-Z0-9_-]+$/.test(fileId)) {
+    return NextResponse.json({ error: "Invalid fileId" }, { status: 400 });
+  }
 
   const token = await getToken({
     req,

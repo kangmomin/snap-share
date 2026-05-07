@@ -90,9 +90,9 @@ const nextAuth = NextAuth({
     },
 
     async session({ session, token }) {
-      // accessToken 은 서버에서만 사용하지만, 클라이언트가 error 상태를 알아야 재로그인 유도 가능
-      session.accessToken = token.accessToken;
-      session.error = token.error;
+      // accessToken 은 JWT 에만 보관 — 클라이언트에 노출 안 함
+      // error 는 클라이언트가 재로그인 유도에 필요하므로 session 에 포함
+      session.error = token.error as "RefreshAccessTokenError" | undefined;
       if (session.user) {
         session.user.id = token.sub ?? "";
       }

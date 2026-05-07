@@ -2,7 +2,7 @@ import { DefaultSession } from "next-auth";
 
 declare module "next-auth" {
   interface Session extends DefaultSession {
-    accessToken?: string;
+    // accessToken 은 JWT 에만 보관 — 클라이언트에 노출 안 함
     error?: "RefreshAccessTokenError";
     user: {
       id: string;

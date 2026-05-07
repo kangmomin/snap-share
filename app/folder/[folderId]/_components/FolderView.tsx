@@ -144,6 +144,7 @@ export function FolderView({ folderId }: FolderViewProps) {
         <div className="flex gap-2">
           <button
             onClick={() => setViewMode("grid")}
+            aria-pressed={viewMode === "grid"}
             className={`rounded px-3 py-1 text-sm transition-colors ${
               viewMode === "grid"
                 ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
@@ -154,6 +155,7 @@ export function FolderView({ folderId }: FolderViewProps) {
           </button>
           <button
             onClick={() => setViewMode("reels")}
+            aria-pressed={viewMode === "reels"}
             className={`rounded px-3 py-1 text-sm transition-colors ${
               viewMode === "reels"
                 ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"

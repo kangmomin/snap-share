@@ -169,7 +169,8 @@ export function ReelsView({
       <div className="absolute bottom-4 left-0 right-0 flex items-center justify-end px-4">
         <button
           onClick={() => onToggleSelect(currentImage.id)}
-          aria-label={isSelected ? "선택 해제" : "선택"}
+          aria-pressed={isSelected}
+          aria-label={`${currentImage.name} ${isSelected ? "선택 해제" : "선택"}`}
           className="transition-transform active:scale-90"
         >
           <HeartIcon filled={isSelected} />

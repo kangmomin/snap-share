@@ -239,11 +239,14 @@ function GridItem({ image, isSelected, onToggleSelect, onOpenReels, itemRef }: G
       </button>
       {/* 선택 체크박스 */}
       <button
+        type="button"
+        role="checkbox"
+        aria-checked={isSelected}
         onClick={(e) => {
           e.stopPropagation();
           onToggleSelect();
         }}
-        aria-label={isSelected ? "선택 해제" : "선택"}
+        aria-label={`${image.name} 선택`}
         className={`absolute left-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full border-2 transition-all ${
           isSelected
             ? "border-blue-500 bg-blue-500 text-white"

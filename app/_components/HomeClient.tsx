@@ -73,10 +73,14 @@ export function HomeClient({ session }: HomeClientProps) {
           </div>
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-            <label className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+            <label
+              htmlFor="folder-url"
+              className="text-sm font-medium text-zinc-700 dark:text-zinc-300"
+            >
               Google Drive 폴더 URL
             </label>
             <input
+              id="folder-url"
               type="text"
               value={url}
               onChange={(e) => setUrl(e.target.value)}

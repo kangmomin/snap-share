@@ -202,15 +202,22 @@ function GridItem({ image, isSelected, onToggleSelect, onOpenReels, itemRef }: G
       ref={itemRef}
       className="group relative aspect-square overflow-hidden rounded bg-zinc-100 dark:bg-zinc-800"
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={image.thumbnailUrl}
-        alt={image.name}
-        className="h-full w-full object-cover transition-transform group-hover:scale-105 cursor-pointer"
-        loading="lazy"
+      {/* 이미지 자체를 버튼으로 감싸 키보드 접근성 확보 (Enter/Space 로 릴스 열림) */}
+      <button
+        type="button"
         onClick={onOpenReels}
-        draggable={false}
-      />
+        aria-label={`${image.name} 크게 보기`}
+        className="block h-full w-full"
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={image.thumbnailUrl}
+          alt={image.name}
+          className="h-full w-full object-cover transition-transform group-hover:scale-105 cursor-pointer"
+          loading="lazy"
+          draggable={false}
+        />
+      </button>
       {/* 선택 체크박스 */}
       <button
         onClick={(e) => {

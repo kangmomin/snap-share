@@ -7,7 +7,10 @@ interface GridViewProps {
   images: DriveImage[];
   selected: Set<string>;
   onToggleSelect: (id: string) => void;
+  /** 박스 안 항목들을 기존 selected 에 '추가' (Shift 드래그) */
   onBulkSelect?: (ids: string[]) => void;
+  /** 박스 안 항목들로 selected 를 '대체' (일반 드래그) */
+  onReplaceSelect?: (ids: string[]) => void;
   onLoadMore: () => void;
   hasNextPage: boolean | undefined;
   isFetchingNextPage: boolean;
@@ -36,6 +39,7 @@ export function GridView({
   selected,
   onToggleSelect,
   onBulkSelect,
+  onReplaceSelect,
   onLoadMore,
   hasNextPage,
   isFetchingNextPage,
@@ -44,6 +48,8 @@ export function GridView({
   const containerRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const dragStart = useRef<{ x: number; y: number } | null>(null);
+  // pointerDown 시점의 Shift 키 상태를 보존 (move/up 시점이 아닌 down 시점이 기준)
+  const dragShift = useRef(false);
   const [dragRect, setDragRect] = useState<DragRect | null>(null);
   const isDragging = useRef(false);
 
@@ -61,6 +67,7 @@ export function GridView({
       x: e.clientX - containerRect.left + container.scrollLeft,
       y: e.clientY - containerRect.top + container.scrollTop,
     };
+    dragShift.current = e.shiftKey;
     isDragging.current = false;
     container.setPointerCapture(e.pointerId);
   }, []);
@@ -93,7 +100,7 @@ export function GridView({
   }, []);
 
   const handlePointerUp = useCallback(() => {
-    if (isDragging.current && dragRect && onBulkSelect) {
+    if (isDragging.current && dragRect) {
       const container = containerRef.current;
       if (container) {
         const containerRect = container.getBoundingClientRect();
@@ -113,16 +120,28 @@ export function GridView({
           }
         });
 
-        if (intersectedIds.length > 0) {
+        // pointerDown 시점의 Shift 키를 기준으로 추가 vs 대체 분기.
+        // - Shift 드래그: 기존 selected 에 '추가' (다중 영역 선택 가능)
+        // - 일반 드래그: 박스 안 항목들로 selected 를 '대체' (빈 영역 드래그 시 선택 해제)
+        if (dragShift.current) {
+          if (intersectedIds.length > 0 && onBulkSelect) {
+            onBulkSelect(intersectedIds);
+          }
+        } else if (onReplaceSelect) {
+          // 빈 영역 드래그도 명시적으로 [] 를 전달해 기존 선택을 비운다
+          onReplaceSelect(intersectedIds);
+        } else if (intersectedIds.length > 0 && onBulkSelect) {
+          // onReplaceSelect 미제공 시 폴백
           onBulkSelect(intersectedIds);
         }
       }
     }
 
     dragStart.current = null;
+    dragShift.current = false;
     isDragging.current = false;
     setDragRect(null);
-  }, [dragRect, onBulkSelect]);
+  }, [dragRect, onBulkSelect, onReplaceSelect]);
 
   // ESC 키로 드래그 취소
   useEffect(() => {

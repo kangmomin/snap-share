@@ -105,6 +105,10 @@ export function FolderView({ folderId }: FolderViewProps) {
     });
   }
 
+  function replaceSelect(ids: string[]) {
+    setSelected(new Set(ids));
+  }
+
   function selectAll() {
     setSelected(new Set(allImages.map((img) => img.id)));
   }
@@ -173,6 +177,7 @@ export function FolderView({ folderId }: FolderViewProps) {
             selected={selected}
             onToggleSelect={toggleSelect}
             onBulkSelect={bulkSelect}
+            onReplaceSelect={replaceSelect}
             onLoadMore={fetchNextPage}
             hasNextPage={hasNextPage}
             isFetchingNextPage={isFetchingNextPage}

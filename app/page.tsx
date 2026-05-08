@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth, signIn } from "@/lib/auth";
 
@@ -47,6 +48,12 @@ export default async function HomePage() {
       <p className="text-xs text-zinc-400">
         공유 코드를 받았다면 받은 링크를 직접 열어주세요
       </p>
+
+      <footer className="mt-auto pt-12 text-xs text-zinc-400 dark:text-zinc-500">
+        <Link href="/policy" className="hover:text-zinc-700 dark:hover:text-zinc-300">
+          개인정보처리방침 · 이용약관
+        </Link>
+      </footer>
     </main>
   );
 }

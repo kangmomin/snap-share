@@ -102,6 +102,12 @@ export default async function DashboardPage() {
           </div>
         )}
       </div>
+
+      <footer className="mx-auto max-w-5xl px-4 pb-8 pt-4 text-xs text-zinc-400 dark:text-zinc-500">
+        <Link href="/policy" className="hover:text-zinc-700 dark:hover:text-zinc-300">
+          개인정보처리방침 · 이용약관
+        </Link>
+      </footer>
     </main>
   );
 }

@@ -26,9 +26,10 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
   }
 
   const result = await verifyCode(slug, parsed.data.code);
-  if (!result) {
+  if (!result.ok) {
+    // 만료와 무효(존재하지 않거나 revoke됨)를 구분하여 클라이언트가 메시지를 다르게 노출할 수 있게 한다.
     return NextResponse.json(
-      { error: "INVALID_OR_EXPIRED" },
+      { error: result.reason },
       { status: 401 }
     );
   }

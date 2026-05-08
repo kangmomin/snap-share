@@ -35,7 +35,15 @@ export function CodeEntryForm({ slug, initialCode }: CodeEntryFormProps) {
       });
 
       if (!res.ok) {
-        setError("유효하지 않거나 만료된 코드입니다.");
+        // 서버가 EXPIRED / INVALID 를 분리해 응답 — 사용자에게 더 정확한 안내 제공.
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        if (body.error === "EXPIRED") {
+          setError("이 공유 코드의 유효기간이 지났습니다.");
+        } else if (body.error === "INVALID") {
+          setError("유효하지 않은 코드입니다.");
+        } else {
+          setError("코드 검증에 실패했습니다.");
+        }
         return;
       }
 

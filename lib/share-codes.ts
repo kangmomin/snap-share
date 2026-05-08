@@ -1,6 +1,6 @@
 import { getDb } from "@/lib/db/client";
 import { shareCodes, projects } from "@/lib/db/schema";
-import { eq, and, isNull, or, gt } from "drizzle-orm";
+import { eq, and, isNull } from "drizzle-orm";
 import { getProject } from "@/lib/projects";
 import { generateUniqueId } from "@/lib/unique-id";
 
@@ -118,16 +118,32 @@ export async function revokeCode(
   return !!updated;
 }
 
+type ProjectRow = typeof projects.$inferSelect;
+
+/**
+ * verifyCode 결과 — 호출자가 만료/유효하지 않음을 구분할 수 있도록 reason 노출.
+ *
+ * - ok=true : 정상 검증
+ * - reason="EXPIRED": 코드는 존재하지만 만료됨
+ * - reason="INVALID": 존재하지 않거나 revoke 된 코드 (=> slug/code 미스매치 포함)
+ */
+export type VerifyResult =
+  | { ok: true; project: ProjectRow; codeId: string }
+  | { ok: false; reason: "EXPIRED" }
+  | { ok: false; reason: "INVALID" };
+
 /**
  * slug + code 로 공유 코드를 검증한다.
- * revoke 되지 않고 만료되지 않은 코드 + 슬러그 일치 시 { project, codeId } 반환.
+ *
+ * 만료와 단순 무효(없음/revoke됨) 를 구분하기 위해 만료 조건을 SQL 에서 빼고
+ * 애플리케이션 레벨에서 비교한다. (revoke 된 코드는 INVALID 로 처리한다 —
+ * "취소되었음" 을 굳이 누설할 필요가 없고, 만료와 별도로 메시지를 만들 요구도 없음.)
  */
-export async function verifyCode(slug: string, code: string) {
-  const now = new Date();
-
+export async function verifyCode(slug: string, code: string): Promise<VerifyResult> {
   const [row] = await getDb()
     .select({
       codeId: shareCodes.id,
+      expiresAt: shareCodes.expiresAt,
       project: {
         id: projects.id,
         userId: projects.userId,
@@ -145,16 +161,18 @@ export async function verifyCode(slug: string, code: string) {
       and(
         eq(shareCodes.code, code),
         eq(projects.slug, slug),
-        isNull(shareCodes.revokedAt),
-        or(
-          isNull(shareCodes.expiresAt),
-          gt(shareCodes.expiresAt, now)
-        )
+        isNull(shareCodes.revokedAt)
       )
     )
     .limit(1);
 
-  if (!row) return null;
+  if (!row) {
+    return { ok: false, reason: "INVALID" };
+  }
 
-  return { project: row.project, codeId: row.codeId };
+  if (row.expiresAt && row.expiresAt.getTime() <= Date.now()) {
+    return { ok: false, reason: "EXPIRED" };
+  }
+
+  return { ok: true, project: row.project, codeId: row.codeId };
 }

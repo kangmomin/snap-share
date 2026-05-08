@@ -103,9 +103,21 @@ export default async function DashboardPage() {
         )}
       </div>
 
-      <footer className="mx-auto max-w-5xl px-4 pb-8 pt-4 text-xs text-zinc-400 dark:text-zinc-500">
-        <Link href="/policy" className="hover:text-zinc-700 dark:hover:text-zinc-300">
-          개인정보처리방침 · 이용약관
+      <footer className="mx-auto flex max-w-5xl gap-4 px-4 pb-8 pt-4 text-sm text-zinc-600 dark:text-zinc-400">
+        <Link
+          href="/policy#privacy"
+          className="underline underline-offset-2 hover:text-zinc-900 dark:hover:text-zinc-100"
+        >
+          개인정보처리방침
+        </Link>
+        <span aria-hidden="true" className="text-zinc-400 dark:text-zinc-600">
+          ·
+        </span>
+        <Link
+          href="/policy#terms"
+          className="underline underline-offset-2 hover:text-zinc-900 dark:hover:text-zinc-100"
+        >
+          이용약관
         </Link>
       </footer>
     </main>

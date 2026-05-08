@@ -49,9 +49,21 @@ export default async function HomePage() {
         공유 코드를 받았다면 받은 링크를 직접 열어주세요
       </p>
 
-      <footer className="mt-auto pt-12 text-xs text-zinc-400 dark:text-zinc-500">
-        <Link href="/policy" className="hover:text-zinc-700 dark:hover:text-zinc-300">
-          개인정보처리방침 · 이용약관
+      <footer className="mt-auto flex gap-4 pt-12 text-sm text-zinc-600 dark:text-zinc-400">
+        <Link
+          href="/policy#privacy"
+          className="underline underline-offset-2 hover:text-zinc-900 dark:hover:text-zinc-100"
+        >
+          개인정보처리방침
+        </Link>
+        <span aria-hidden="true" className="text-zinc-400 dark:text-zinc-600">
+          ·
+        </span>
+        <Link
+          href="/policy#terms"
+          className="underline underline-offset-2 hover:text-zinc-900 dark:hover:text-zinc-100"
+        >
+          이용약관
         </Link>
       </footer>
     </main>

@@ -6,12 +6,12 @@ import { GalleryView } from "@/components/gallery/GalleryView";
 import { CodeEntryForm } from "./_components/CodeEntryForm";
 import { LoginRecommendModal } from "./_components/LoginRecommendModal";
 
-type Props = {
+interface SlugPageProps {
   params: Promise<{ slug: string }>;
   searchParams: Promise<{ code?: string }>;
-};
+}
 
-export default async function SlugPage({ params, searchParams }: Props) {
+export default async function SlugPage({ params, searchParams }: SlugPageProps) {
   const { slug } = await params;
   const { code: urlCode } = await searchParams;
 

@@ -7,11 +7,11 @@ import { ProjectEditSection } from "./_components/ProjectEditSection";
 import { ShareCodesSection } from "./_components/ShareCodesSection";
 import { GalleryView } from "@/components/gallery/GalleryView";
 
-type Props = {
+interface ProjectDetailPageProps {
   params: Promise<{ projectId: string }>;
-};
+}
 
-export default async function ProjectDetailPage({ params }: Props) {
+export default async function ProjectDetailPage({ params }: ProjectDetailPageProps) {
   const session = await auth();
   if (!session?.user?.id) {
     redirect("/");

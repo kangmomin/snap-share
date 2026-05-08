@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
 import { listCodes, issueCode } from "@/lib/share-codes";
+import { requireSession } from "@/lib/route-auth";
 import { z } from "zod";
 
 export const runtime = "nodejs";
@@ -15,21 +15,17 @@ const IssueCodeSchema = z.object({
 });
 
 export async function GET(_req: NextRequest, ctx: RouteContext) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const guard = await requireSession();
+  if (guard instanceof NextResponse) return guard;
 
   const { projectId } = await ctx.params;
-  const codes = await listCodes(projectId, session.user.id);
+  const codes = await listCodes(projectId, guard.userId);
   return NextResponse.json(codes);
 }
 
 export async function POST(req: NextRequest, ctx: RouteContext) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const guard = await requireSession();
+  if (guard instanceof NextResponse) return guard;
 
   const { projectId } = await ctx.params;
   const body = (await req.json().catch(() => ({}))) as unknown;
@@ -45,7 +41,7 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
     ? new Date(parsed.data.expiresAt)
     : null;
 
-  const code = await issueCode(projectId, session.user.id, {
+  const code = await issueCode(projectId, guard.userId, {
     memo: parsed.data.memo,
     expiresAt,
   });

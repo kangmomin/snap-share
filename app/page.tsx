@@ -1,6 +1,5 @@
 import { redirect } from "next/navigation";
-import { signIn } from "@/lib/auth";
-import { auth } from "@/lib/auth";
+import { auth, signIn } from "@/lib/auth";
 
 export default async function HomePage() {
   const session = await auth();

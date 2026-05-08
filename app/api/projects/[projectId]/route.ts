@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
 import { getProject, updateProject, deleteProject } from "@/lib/projects";
+import { requireSession } from "@/lib/route-auth";
 import { z } from "zod";
 
 export const runtime = "nodejs";
@@ -15,13 +15,11 @@ const UpdateProjectSchema = z.object({
 });
 
 export async function GET(_req: NextRequest, ctx: RouteContext) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const guard = await requireSession();
+  if (guard instanceof NextResponse) return guard;
 
   const { projectId } = await ctx.params;
-  const project = await getProject(projectId, session.user.id);
+  const project = await getProject(projectId, guard.userId);
 
   if (!project) {
     return NextResponse.json({ error: "Not Found" }, { status: 404 });
@@ -31,10 +29,8 @@ export async function GET(_req: NextRequest, ctx: RouteContext) {
 }
 
 export async function PATCH(req: NextRequest, ctx: RouteContext) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const guard = await requireSession();
+  if (guard instanceof NextResponse) return guard;
 
   const { projectId } = await ctx.params;
   const body = (await req.json().catch(() => null)) as unknown;
@@ -46,7 +42,7 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
     );
   }
 
-  const updated = await updateProject(projectId, session.user.id, parsed.data);
+  const updated = await updateProject(projectId, guard.userId, parsed.data);
   if (!updated) {
     return NextResponse.json({ error: "Not Found" }, { status: 404 });
   }
@@ -55,13 +51,11 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
 }
 
 export async function DELETE(_req: NextRequest, ctx: RouteContext) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const guard = await requireSession();
+  if (guard instanceof NextResponse) return guard;
 
   const { projectId } = await ctx.params;
-  const deleted = await deleteProject(projectId, session.user.id);
+  const deleted = await deleteProject(projectId, guard.userId);
 
   if (!deleted) {
     return NextResponse.json({ error: "Not Found" }, { status: 404 });

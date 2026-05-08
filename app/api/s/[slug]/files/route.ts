@@ -2,9 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { getProjectBySlug } from "@/lib/projects";
 import { verifyGuestCookie } from "@/lib/guest-session";
-import { getOwnerAccessToken, OwnerTokenRevokedError } from "@/lib/owner-token";
 import { listImages } from "@/lib/drive";
-import { mapDriveError } from "@/lib/drive-error";
+import { resolveDriveAuth, driveErrorResponse } from "@/lib/drive-auth";
 
 export const runtime = "nodejs";
 
@@ -36,33 +35,12 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
   const pageSize = Number(searchParams.get("pageSize") ?? "50");
 
   try {
-    let driveAuth: Parameters<typeof listImages>[0];
-
-    if (project.shareMode === "public") {
-      const apiKey = process.env.GOOGLE_API_KEY;
-      if (!apiKey) {
-        return NextResponse.json(
-          { error: "GOOGLE_API_KEY 가 설정되지 않아 public 모드를 사용할 수 없습니다" },
-          { status: 500 }
-        );
-      }
-      driveAuth = { apiKey };
-    } else {
-      const accessToken = await getOwnerAccessToken(project.userId);
-      driveAuth = { accessToken };
-    }
+    const driveAuth = await resolveDriveAuth(project);
+    if (driveAuth instanceof NextResponse) return driveAuth;
 
     const result = await listImages(driveAuth, project.folderId, pageSize, pageToken);
     return NextResponse.json(result);
   } catch (err) {
-    if (err instanceof OwnerTokenRevokedError) {
-      return NextResponse.json(
-        { error: "UNAUTHORIZED", message: "소유자 인증이 만료되었습니다" },
-        { status: 401 }
-      );
-    }
-    console.error("[/api/s/[slug]/files] Drive API error:", err);
-    const { status, code, message } = mapDriveError(err);
-    return NextResponse.json({ error: code, message }, { status });
+    return driveErrorResponse(err, "소유자 인증이 만료되었습니다", "/api/s/[slug]/files");
   }
 }

@@ -1,26 +1,16 @@
 import { getDb } from "@/lib/db/client";
 import { projects } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
-import { customAlphabet } from "nanoid";
 import { extractFolderId } from "@/lib/folderId";
+import { generateUniqueId } from "@/lib/unique-id";
 
-const slugAlphabet = customAlphabet(
-  "abcdefghijklmnopqrstuvwxyz0123456789",
-  12
-);
-
-/** 12자 slug 생성. 충돌 시 최대 5회 재시도 */
-async function generateUniqueSlug(): Promise<string> {
-  for (let i = 0; i < 5; i++) {
-    const candidate = slugAlphabet();
-    const existing = await getDb()
-      .select({ id: projects.id })
-      .from(projects)
-      .where(eq(projects.slug, candidate))
-      .limit(1);
-    if (existing.length === 0) return candidate;
-  }
-  throw new Error("slug 생성 실패: 5회 충돌");
+async function slugExists(candidate: string): Promise<boolean> {
+  const rows = await getDb()
+    .select({ id: projects.id })
+    .from(projects)
+    .where(eq(projects.slug, candidate))
+    .limit(1);
+  return rows.length > 0;
 }
 
 export function listProjects(userId: string) {
@@ -66,7 +56,7 @@ export async function createProject(input: CreateProjectInput) {
     throw new Error("올바른 Google Drive 폴더 URL 또는 ID를 입력해 주세요.");
   }
 
-  const slug = await generateUniqueSlug();
+  const slug = await generateUniqueId(12, slugExists, "slug");
 
   const [created] = await getDb()
     .insert(projects)

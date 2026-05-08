@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
 import { updateCode, revokeCode } from "@/lib/share-codes";
+import { requireSession } from "@/lib/route-auth";
 import { z } from "zod";
 
 export const runtime = "nodejs";
@@ -15,10 +15,8 @@ const UpdateCodeSchema = z.object({
 });
 
 export async function PATCH(req: NextRequest, ctx: RouteContext) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const guard = await requireSession();
+  if (guard instanceof NextResponse) return guard;
 
   const { projectId, codeId } = await ctx.params;
   const body = (await req.json().catch(() => ({}))) as unknown;
@@ -37,7 +35,7 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
         : null
       : undefined;
 
-  const updated = await updateCode(codeId, projectId, session.user.id, {
+  const updated = await updateCode(codeId, projectId, guard.userId, {
     memo: parsed.data.memo,
     expiresAt,
   });
@@ -50,13 +48,11 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
 }
 
 export async function DELETE(_req: NextRequest, ctx: RouteContext) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const guard = await requireSession();
+  if (guard instanceof NextResponse) return guard;
 
   const { projectId, codeId } = await ctx.params;
-  const revoked = await revokeCode(codeId, projectId, session.user.id);
+  const revoked = await revokeCode(codeId, projectId, guard.userId);
 
   if (!revoked) {
     return NextResponse.json({ error: "Not Found" }, { status: 404 });

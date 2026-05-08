@@ -2,30 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { getProjectBySlug } from "@/lib/projects";
 import { verifyGuestCookie } from "@/lib/guest-session";
-import { getOwnerAccessToken, OwnerTokenRevokedError } from "@/lib/owner-token";
-import { getFileStream } from "@/lib/drive";
-import { mapDriveError } from "@/lib/drive-error";
+import { getFileStream, nodeStreamToWeb } from "@/lib/drive";
+import { resolveDriveAuth, driveErrorResponse } from "@/lib/drive-auth";
 
 export const runtime = "nodejs";
-
-// googleapis 응답 스트림을 Web ReadableStream 으로 변환
-function nodeStreamToWeb(nodeStream: NodeJS.ReadableStream): ReadableStream<Uint8Array> {
-  return new ReadableStream<Uint8Array>({
-    start(controller) {
-      nodeStream.on("data", (chunk: Buffer | string) => {
-        controller.enqueue(
-          typeof chunk === "string" ? Buffer.from(chunk) : chunk
-        );
-      });
-      nodeStream.on("end", () => controller.close());
-      nodeStream.on("error", (err) => controller.error(err));
-    },
-    cancel() {
-      const destroyable = nodeStream as NodeJS.ReadableStream & { destroy?: () => void };
-      destroyable.destroy?.();
-    },
-  });
-}
 
 type RouteContext = {
   params: Promise<{ slug: string; fileId: string }>;
@@ -55,27 +35,13 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
   }
 
   try {
-    let driveAuth: Parameters<typeof getFileStream>[0];
-
-    if (project.shareMode === "public") {
-      const apiKey = process.env.GOOGLE_API_KEY;
-      if (!apiKey) {
-        return NextResponse.json(
-          { error: "GOOGLE_API_KEY 가 설정되지 않아 public 모드를 사용할 수 없습니다" },
-          { status: 500 }
-        );
-      }
-      driveAuth = { apiKey };
-    } else {
-      const accessToken = await getOwnerAccessToken(project.userId);
-      driveAuth = { accessToken };
-    }
+    const driveAuth = await resolveDriveAuth(project);
+    if (driveAuth instanceof NextResponse) return driveAuth;
 
     const { stream, mimeType, name } = await getFileStream(driveAuth, fileId);
-    const webStream = nodeStreamToWeb(stream);
     const filename = encodeURIComponent(name);
 
-    return new NextResponse(webStream, {
+    return new NextResponse(nodeStreamToWeb(stream), {
       headers: {
         "Content-Type": mimeType,
         "Content-Disposition": `attachment; filename*=UTF-8''${filename}`,
@@ -83,14 +49,6 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
       },
     });
   } catch (err) {
-    if (err instanceof OwnerTokenRevokedError) {
-      return NextResponse.json(
-        { error: "UNAUTHORIZED", message: "소유자 인증이 만료되었습니다" },
-        { status: 401 }
-      );
-    }
-    console.error("[/api/s/[slug]/files/[fileId]/raw] Drive error:", err);
-    const { status, code, message } = mapDriveError(err);
-    return NextResponse.json({ error: code, message }, { status });
+    return driveErrorResponse(err, "소유자 인증이 만료되었습니다", "/api/s/[slug]/files/[fileId]/raw");
   }
 }

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
 import { listProjects, createProject } from "@/lib/projects";
+import { requireSession } from "@/lib/route-auth";
 import { z } from "zod";
 
 export const runtime = "nodejs";
@@ -12,20 +12,16 @@ const CreateProjectSchema = z.object({
 });
 
 export async function GET() {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const guard = await requireSession();
+  if (guard instanceof NextResponse) return guard;
 
-  const result = await listProjects(session.user.id);
+  const result = await listProjects(guard.userId);
   return NextResponse.json(result);
 }
 
 export async function POST(req: NextRequest) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const guard = await requireSession();
+  if (guard instanceof NextResponse) return guard;
 
   const body = (await req.json().catch(() => null)) as unknown;
   const parsed = CreateProjectSchema.safeParse(body);
@@ -38,7 +34,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const project = await createProject({
-      userId: session.user.id,
+      userId: guard.userId,
       ...parsed.data,
     });
     return NextResponse.json(project, { status: 201 });

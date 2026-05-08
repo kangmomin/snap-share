@@ -88,6 +88,30 @@ export async function listImages(
 }
 
 /**
+ * Node ReadableStream 을 Web ReadableStream 으로 변환한다.
+ * route handler 에서 googleapis 응답을 NextResponse 본문으로 전달할 때 사용.
+ */
+export function nodeStreamToWeb(
+  nodeStream: NodeJS.ReadableStream
+): ReadableStream<Uint8Array> {
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      nodeStream.on("data", (chunk: Buffer | string) => {
+        controller.enqueue(
+          typeof chunk === "string" ? Buffer.from(chunk) : chunk
+        );
+      });
+      nodeStream.on("end", () => controller.close());
+      nodeStream.on("error", (err) => controller.error(err));
+    },
+    cancel() {
+      const destroyable = nodeStream as NodeJS.ReadableStream & { destroy?: () => void };
+      destroyable.destroy?.();
+    },
+  });
+}
+
+/**
  * Drive 파일의 바이너리 스트림을 반환한다.
  * route handler 에서 프록시 스트리밍에 사용된다.
  */

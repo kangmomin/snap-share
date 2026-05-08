@@ -6,6 +6,7 @@ import { DownloadDialog } from "./DownloadDialog";
 interface SelectionBarProps {
   selectedIds: string[];
   totalCount: number;
+  rawEndpointBase: string;
   onSelectAll: () => void;
   onClear: () => void;
 }
@@ -13,6 +14,7 @@ interface SelectionBarProps {
 export function SelectionBar({
   selectedIds,
   totalCount,
+  rawEndpointBase,
   onSelectAll,
   onClear,
 }: SelectionBarProps) {
@@ -52,6 +54,7 @@ export function SelectionBar({
       {isDialogOpen && (
         <DownloadDialog
           selectedIds={selectedIds}
+          rawEndpointBase={rawEndpointBase}
           onClose={() => setIsDialogOpen(false)}
           triggerRef={downloadButtonRef}
         />

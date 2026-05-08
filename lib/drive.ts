@@ -15,6 +15,11 @@ export interface ListImagesResult {
   nextPageToken: string | null;
 }
 
+/** Drive API 인증 옵션 — token 모드(소유자) 또는 apiKey 모드(공개 폴더) */
+export type DriveAuth =
+  | { accessToken: string }
+  | { apiKey: string };
+
 /**
  * thumbnailLink 의 =s220 을 원하는 크기로 교체한다.
  *
@@ -27,28 +32,32 @@ function resizeThumbnail(link: string | null | undefined, size: number): string 
   return link.replace(/=s\d+(\?.*)?$/, `=s${size}$1`);
 }
 
-/** Google Drive 클라이언트를 accessToken 으로 초기화한다 */
-function getDriveClient(accessToken: string) {
-  const auth = new google.auth.OAuth2();
-  auth.setCredentials({ access_token: accessToken });
-  return google.drive({ version: "v3", auth });
+/** Google Drive 클라이언트를 auth 옵션에 따라 초기화한다 */
+function getDriveClient(auth: DriveAuth) {
+  if ("accessToken" in auth) {
+    const oAuth2 = new google.auth.OAuth2();
+    oAuth2.setCredentials({ access_token: auth.accessToken });
+    return google.drive({ version: "v3", auth: oAuth2 });
+  }
+  // API key 모드
+  return google.drive({ version: "v3", auth: auth.apiKey });
 }
 
 /**
  * 폴더 직속 image/* 파일을 페이지 단위로 조회한다.
  *
- * @param accessToken  JWT 에서 꺼낸 서버 전용 액세스 토큰
- * @param folderId     Google Drive 폴더 ID
- * @param pageSize     한 번에 가져올 최대 파일 수 (기본 50)
- * @param pageToken    이전 페이지의 nextPageToken
+ * @param auth      인증 수단: { accessToken } 또는 { apiKey }
+ * @param folderId  Google Drive 폴더 ID
+ * @param pageSize  한 번에 가져올 최대 파일 수 (기본 50)
+ * @param pageToken 이전 페이지의 nextPageToken
  */
 export async function listImages(
-  accessToken: string,
+  auth: DriveAuth,
   folderId: string,
   pageSize = 50,
   pageToken?: string
 ): Promise<ListImagesResult> {
-  const drive = getDriveClient(accessToken);
+  const drive = getDriveClient(auth);
 
   const res = await drive.files.list({
     q: `'${folderId}' in parents and mimeType contains 'image/' and trashed = false`,
@@ -79,14 +88,38 @@ export async function listImages(
 }
 
 /**
+ * Node ReadableStream 을 Web ReadableStream 으로 변환한다.
+ * route handler 에서 googleapis 응답을 NextResponse 본문으로 전달할 때 사용.
+ */
+export function nodeStreamToWeb(
+  nodeStream: NodeJS.ReadableStream
+): ReadableStream<Uint8Array> {
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      nodeStream.on("data", (chunk: Buffer | string) => {
+        controller.enqueue(
+          typeof chunk === "string" ? Buffer.from(chunk) : chunk
+        );
+      });
+      nodeStream.on("end", () => controller.close());
+      nodeStream.on("error", (err) => controller.error(err));
+    },
+    cancel() {
+      const destroyable = nodeStream as NodeJS.ReadableStream & { destroy?: () => void };
+      destroyable.destroy?.();
+    },
+  });
+}
+
+/**
  * Drive 파일의 바이너리 스트림을 반환한다.
  * route handler 에서 프록시 스트리밍에 사용된다.
  */
 export async function getFileStream(
-  accessToken: string,
+  auth: DriveAuth,
   fileId: string
 ): Promise<{ stream: NodeJS.ReadableStream; mimeType: string; name: string }> {
-  const drive = getDriveClient(accessToken);
+  const drive = getDriveClient(auth);
 
   // 메타데이터 조회 (mimeType, name)
   const meta = await drive.files.get({

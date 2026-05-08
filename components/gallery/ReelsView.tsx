@@ -173,7 +173,7 @@ export function ReelsView({
           aria-label={`${currentImage.name} ${isSelected ? "선택 해제" : "선택"}`}
           className="transition-transform active:scale-90"
         >
-          <HeartIcon filled={isSelected} />
+          <HeartIcon isFilled={isSelected} />
         </button>
       </div>
 
@@ -200,14 +200,18 @@ export function ReelsView({
   );
 }
 
-function HeartIcon({ filled }: { filled: boolean }) {
+interface HeartIconProps {
+  isFilled: boolean;
+}
+
+function HeartIcon({ isFilled }: HeartIconProps) {
   return (
     <svg
       width="28"
       height="28"
       viewBox="0 0 24 24"
-      fill={filled ? "#ef4444" : "none"}
-      stroke={filled ? "#ef4444" : "white"}
+      fill={isFilled ? "#ef4444" : "none"}
+      stroke={isFilled ? "#ef4444" : "white"}
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"

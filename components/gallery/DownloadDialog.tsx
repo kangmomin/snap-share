@@ -6,6 +6,8 @@ import JSZip from "jszip";
 interface DownloadDialogProps {
   selectedIds: string[];
   onClose: () => void;
+  /** raw 파일 엔드포인트 베이스. 예: /api/projects/abc/files 또는 /api/s/<slug>/files */
+  rawEndpointBase: string;
   /**
    * 다이얼로그 닫힘 시 포커스를 복귀시킬 트리거 요소.
    * a11y: 모달 닫힘 후 키보드 사용자가 흐름을 잃지 않도록 직전 트리거(다운로드 버튼)로 포커스 이동.
@@ -26,6 +28,7 @@ type DownloadMode = "zip" | "individual";
 export function DownloadDialog({
   selectedIds,
   onClose,
+  rawEndpointBase,
   triggerRef,
 }: DownloadDialogProps) {
   const [status, setStatus] = useState<DownloadStatus>("idle");
@@ -56,7 +59,7 @@ export function DownloadDialog({
           throw new DOMException("Aborted", "AbortError");
         }
         const id = selectedIds[i];
-        const res = await fetch(`/api/files/${id}/raw`, {
+        const res = await fetch(`${rawEndpointBase}/${id}/raw`, {
           signal: controller.signal,
         });
         if (!res.ok) throw new Error(`파일 다운로드 실패: ${id}`);
@@ -115,7 +118,7 @@ export function DownloadDialog({
     } finally {
       abortRef.current = null;
     }
-  }, [selectedIds]);
+  }, [selectedIds, rawEndpointBase]);
 
   /**
    * 각 파일마다 동적 <a download> 를 생성/클릭해 순차 다운로드한다.
@@ -132,7 +135,7 @@ export function DownloadDialog({
       for (let i = 0; i < selectedIds.length; i++) {
         const id = selectedIds[i];
         const a = document.createElement("a");
-        a.href = `/api/files/${id}/raw`;
+        a.href = `${rawEndpointBase}/${id}/raw`;
         a.setAttribute("download", "");
         // Safari 등 일부 브라우저는 DOM 에 부착되어 있어야 click 동작
         document.body.appendChild(a);
@@ -157,7 +160,7 @@ export function DownloadDialog({
       setStatus("error");
       setErrorMsg((err as Error).message);
     }
-  }, [selectedIds]);
+  }, [selectedIds, rawEndpointBase]);
 
   const handleStart = useCallback(() => {
     if (mode === "zip") void downloadAsZip();

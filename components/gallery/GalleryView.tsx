@@ -9,8 +9,13 @@ import { GridView } from "./GridView";
 import { ReelsView } from "./ReelsView";
 import { SelectionBar } from "./SelectionBar";
 
-interface FolderViewProps {
-  folderId: string;
+export interface GalleryViewProps {
+  /** 이미지 목록 API 엔드포인트. 예: /api/projects/abc/files */
+  listEndpoint: string;
+  /** raw 파일 엔드포인트 베이스. 예: /api/projects/abc/files */
+  rawEndpointBase: string;
+  /** TanStack Query 캐시 키 */
+  queryKey: readonly unknown[];
 }
 
 type ViewMode = "grid" | "reels";
@@ -35,13 +40,16 @@ class DriveApiError extends Error {
 }
 
 async function fetchImages(
-  folderId: string,
+  listEndpoint: string,
   pageToken?: string
 ): Promise<ListImagesResult> {
-  const params = new URLSearchParams({ folderId });
+  const params = new URLSearchParams();
   if (pageToken) params.set("pageToken", pageToken);
+  const url = params.toString()
+    ? `${listEndpoint}?${params}`
+    : listEndpoint;
 
-  const res = await fetch(`/api/files?${params}`);
+  const res = await fetch(url);
   if (!res.ok) {
     const body = (await res
       .json()
@@ -55,7 +63,7 @@ async function fetchImages(
   return res.json() as Promise<ListImagesResult>;
 }
 
-export function FolderView({ folderId }: FolderViewProps) {
+export function GalleryView({ listEndpoint, rawEndpointBase, queryKey }: GalleryViewProps) {
   const router = useRouter();
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -71,9 +79,9 @@ export function FolderView({ folderId }: FolderViewProps) {
     isFetchingNextPage,
     refetch,
   } = useInfiniteQuery({
-    queryKey: ["folder-images", folderId],
+    queryKey: [...queryKey],
     queryFn: ({ pageParam }) =>
-      fetchImages(folderId, pageParam as string | undefined),
+      fetchImages(listEndpoint, pageParam as string | undefined),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextPageToken ?? undefined,
     // 401/403/404 는 재시도해도 결과가 같으므로 retry 비활성화
@@ -126,7 +134,7 @@ export function FolderView({ folderId }: FolderViewProps) {
   }
 
   if (isError) {
-    return <FolderErrorView error={error} onRetry={() => refetch()} onGoHome={() => router.push("/")} />;
+    return <GalleryErrorView error={error} onRetry={() => refetch()} onGoHome={() => router.push("/")} />;
   }
 
   if (allImages.length === 0) {
@@ -207,6 +215,7 @@ export function FolderView({ folderId }: FolderViewProps) {
         <SelectionBar
           selectedIds={[...selected]}
           totalCount={allImages.length}
+          rawEndpointBase={rawEndpointBase}
           onSelectAll={selectAll}
           onClear={clearSelection}
         />
@@ -215,7 +224,7 @@ export function FolderView({ folderId }: FolderViewProps) {
   );
 }
 
-interface FolderErrorViewProps {
+interface GalleryErrorViewProps {
   error: unknown;
   onRetry: () => void;
   onGoHome: () => void;
@@ -224,12 +233,11 @@ interface FolderErrorViewProps {
 /**
  * 에러 상태에 따라 안내 메시지/CTA 를 분기한다.
  * - 401: 자동으로 signIn('google') 호출 (UX 측면에서 즉시 재인증 유도)
- * - 403: 권한 안내 + '다른 폴더 입력하기' (홈 이동)
+ * - 403: 권한 안내 + '돌아가기' (홈 이동)
  * - 404: 미존재 안내 + 동일 CTA
  * - 그 외: 일반 에러 + 재시도
  */
-function FolderErrorView({ error, onRetry, onGoHome }: FolderErrorViewProps) {
-  // 401 은 즉시 재인증 트리거 (안내 메시지만 짧게 보여주고 곧 리다이렉트됨)
+function GalleryErrorView({ error, onRetry, onGoHome }: GalleryErrorViewProps) {
   if (error instanceof DriveApiError && error.status === 401) {
     return <UnauthorizedRedirect />;
   }
@@ -239,14 +247,13 @@ function FolderErrorView({ error, onRetry, onGoHome }: FolderErrorViewProps) {
       <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center p-8">
         <p className="font-medium text-red-500">접근 권한이 없습니다</p>
         <p className="max-w-sm text-sm text-zinc-500">
-          이 폴더에 접근 권한이 없습니다. 본인 드라이브의 폴더이거나 공유받은
-          폴더여야 합니다.
+          이 폴더에 접근 권한이 없습니다.
         </p>
         <button
           onClick={onGoHome}
           className="rounded-full bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900"
         >
-          다른 폴더 입력하기
+          돌아가기
         </button>
       </div>
     );
@@ -257,13 +264,13 @@ function FolderErrorView({ error, onRetry, onGoHome }: FolderErrorViewProps) {
       <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center p-8">
         <p className="font-medium text-red-500">폴더를 찾을 수 없습니다</p>
         <p className="max-w-sm text-sm text-zinc-500">
-          입력한 폴더 ID 가 존재하지 않거나 삭제되었을 수 있습니다.
+          폴더 ID 가 존재하지 않거나 삭제되었을 수 있습니다.
         </p>
         <button
           onClick={onGoHome}
           className="rounded-full bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900"
         >
-          다른 폴더 입력하기
+          돌아가기
         </button>
       </div>
     );
@@ -285,8 +292,6 @@ function FolderErrorView({ error, onRetry, onGoHome }: FolderErrorViewProps) {
 
 /**
  * 401(미인증) 시 마운트 직후 NextAuth signIn 으로 리다이렉트한다.
- * render body 에서 직접 signIn 을 호출하면 매 렌더마다 부수효과가 발생하므로
- * useEffect 로 분리하여 마운트 시 단 한 번만 트리거되도록 한다.
  */
 function UnauthorizedRedirect() {
   useEffect(() => {

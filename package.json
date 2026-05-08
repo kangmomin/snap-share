@@ -13,8 +13,10 @@
     "e2e": "playwright test",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
+    "db:migrate:neon": "node scripts/migrate.mjs",
     "db:push": "drizzle-kit push",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "release": "node scripts/migrate.mjs"
   },
   "dependencies": {
     "@auth/drizzle-adapter": "^1.11.2",

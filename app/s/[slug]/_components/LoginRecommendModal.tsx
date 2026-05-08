@@ -33,8 +33,13 @@ export function LoginRecommendModal() {
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
       <div className="absolute inset-0 bg-black/40" onClick={handleDismiss} />
-      <div className="relative w-full max-w-sm rounded-t-2xl bg-white p-6 shadow-xl dark:bg-zinc-900 sm:rounded-2xl mx-4">
-        <h2 className="mb-2 text-base font-semibold text-zinc-900 dark:text-zinc-50">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="login-recommend-title"
+        className="relative w-full max-w-sm rounded-t-2xl bg-white p-6 shadow-xl dark:bg-zinc-900 sm:rounded-2xl mx-4"
+      >
+        <h2 id="login-recommend-title" className="mb-2 text-base font-semibold text-zinc-900 dark:text-zinc-50">
           Google로 로그인하면 더 편리해요
         </h2>
         <p className="mb-4 text-sm text-zinc-500">
@@ -52,12 +57,14 @@ export function LoginRecommendModal() {
 
         <div className="flex flex-col gap-2">
           <button
+            type="button"
             onClick={handleLogin}
             className="rounded-full bg-blue-600 py-2.5 text-sm font-medium text-white hover:bg-blue-700 transition-colors"
           >
             Google로 로그인
           </button>
           <button
+            type="button"
             onClick={handleDismiss}
             className="rounded-full py-2.5 text-sm text-zinc-600 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
           >

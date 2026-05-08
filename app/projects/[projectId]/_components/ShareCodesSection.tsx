@@ -120,6 +120,7 @@ export function ShareCodesSection({ project, initialCodes }: ShareCodesSectionPr
       <div className="mb-4 flex items-center justify-between">
         <h2 className="font-semibold text-zinc-900 dark:text-zinc-50">공유 코드</h2>
         <button
+          type="button"
           onClick={() => setShowIssueModal(true)}
           className="rounded-full bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 transition-colors"
         >
@@ -175,12 +176,14 @@ export function ShareCodesSection({ project, initialCodes }: ShareCodesSectionPr
                     {status === "active" && (
                       <>
                         <button
+                          type="button"
                           onClick={() => copyToClipboard(shareUrl, code.id)}
                           className="text-xs text-blue-600 hover:underline"
                         >
                           {copied === code.id ? "복사됨!" : "링크 복사"}
                         </button>
                         <button
+                          type="button"
                           onClick={() => handleRevoke(code.id)}
                           className="text-xs text-red-500 hover:text-red-700"
                         >
@@ -203,15 +206,21 @@ export function ShareCodesSection({ project, initialCodes }: ShareCodesSectionPr
             className="absolute inset-0 bg-black/50"
             onClick={() => setShowIssueModal(false)}
           />
-          <div className="relative rounded-xl bg-white p-6 shadow-xl dark:bg-zinc-900 w-full max-w-sm mx-4">
-            <h3 className="mb-4 font-semibold text-zinc-900 dark:text-zinc-50">새 공유 코드 발급</h3>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="issue-code-title"
+            className="relative rounded-xl bg-white p-6 shadow-xl dark:bg-zinc-900 w-full max-w-sm mx-4"
+          >
+            <h3 id="issue-code-title" className="mb-4 font-semibold text-zinc-900 dark:text-zinc-50">새 공유 코드 발급</h3>
 
             <div className="flex flex-col gap-4">
               <div className="flex flex-col gap-1.5">
-                <label className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                <label htmlFor="issue-code-memo" className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
                   메모 (선택)
                 </label>
                 <input
+                  id="issue-code-memo"
                   type="text"
                   value={memo}
                   onChange={(e) => setMemo(e.target.value)}
@@ -221,9 +230,9 @@ export function ShareCodesSection({ project, initialCodes }: ShareCodesSectionPr
               </div>
 
               <div className="flex flex-col gap-2">
-                <label className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
                   만료일
-                </label>
+                </span>
                 <label className="flex items-center gap-2 text-sm">
                   <input
                     type="checkbox"
@@ -235,6 +244,7 @@ export function ShareCodesSection({ project, initialCodes }: ShareCodesSectionPr
                 {!isPermanent && (
                   <input
                     type="datetime-local"
+                    aria-label="만료 일시"
                     value={expiresAt}
                     onChange={(e) => setExpiresAt(e.target.value)}
                     className="rounded-lg border border-zinc-300 px-4 py-2 text-sm outline-none focus:border-blue-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
@@ -251,6 +261,7 @@ export function ShareCodesSection({ project, initialCodes }: ShareCodesSectionPr
 
             <div className="mt-5 flex gap-3">
               <button
+                type="button"
                 onClick={() => {
                   setShowIssueModal(false);
                   setIssueError(null);
@@ -260,6 +271,7 @@ export function ShareCodesSection({ project, initialCodes }: ShareCodesSectionPr
                 취소
               </button>
               <button
+                type="button"
                 onClick={handleIssue}
                 disabled={isIssuing}
                 className="flex-1 rounded-full bg-blue-600 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"

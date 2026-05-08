@@ -68,6 +68,7 @@ export function ProjectEditSection({ project }: ProjectEditSectionProps) {
       <div className="mb-4 flex items-center justify-between">
         <h2 className="font-semibold text-zinc-900 dark:text-zinc-50">프로젝트 설정</h2>
         <button
+          type="button"
           onClick={() => setShowDeleteConfirm(true)}
           className="text-sm text-red-500 hover:text-red-700"
         >
@@ -78,10 +79,11 @@ export function ProjectEditSection({ project }: ProjectEditSectionProps) {
       <div className="flex flex-col gap-4">
         {/* 제목 */}
         <div className="flex flex-col gap-1.5">
-          <label className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+          <label htmlFor="edit-project-title" className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
             제목
           </label>
           <input
+            id="edit-project-title"
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
@@ -92,9 +94,9 @@ export function ProjectEditSection({ project }: ProjectEditSectionProps) {
 
         {/* 공유 모드 */}
         <div className="flex flex-col gap-1.5">
-          <label className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+          <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
             공유 모드
-          </label>
+          </span>
           <div className="flex gap-3">
             {(["token", "public"] as const).map((mode) => (
               <label key={mode} className="flex cursor-pointer items-center gap-2">
@@ -121,6 +123,7 @@ export function ProjectEditSection({ project }: ProjectEditSectionProps) {
         )}
 
         <button
+          type="button"
           onClick={handleSave}
           disabled={isSaving}
           className="self-start rounded-full bg-zinc-900 px-5 py-2 text-sm font-medium text-white hover:bg-zinc-700 transition-colors disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
@@ -133,19 +136,26 @@ export function ProjectEditSection({ project }: ProjectEditSectionProps) {
       {showDeleteConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center">
           <div className="absolute inset-0 bg-black/50" onClick={() => setShowDeleteConfirm(false)} />
-          <div className="relative rounded-xl bg-white p-6 shadow-xl dark:bg-zinc-900 w-full max-w-sm mx-4">
-            <h3 className="mb-2 font-semibold text-zinc-900 dark:text-zinc-50">프로젝트 삭제</h3>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-project-title"
+            className="relative rounded-xl bg-white p-6 shadow-xl dark:bg-zinc-900 w-full max-w-sm mx-4"
+          >
+            <h3 id="delete-project-title" className="mb-2 font-semibold text-zinc-900 dark:text-zinc-50">프로젝트 삭제</h3>
             <p className="mb-4 text-sm text-zinc-500">
               이 프로젝트와 모든 공유 코드가 삭제됩니다. 복구할 수 없습니다.
             </p>
             <div className="flex gap-3">
               <button
+                type="button"
                 onClick={() => setShowDeleteConfirm(false)}
                 className="flex-1 rounded-full border border-zinc-300 py-2 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300"
               >
                 취소
               </button>
               <button
+                type="button"
                 onClick={handleDelete}
                 disabled={isDeleting}
                 className="flex-1 rounded-full bg-red-600 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"

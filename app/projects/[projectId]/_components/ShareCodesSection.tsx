@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useModalA11y } from "@/lib/use-modal-a11y";
 
 interface ShareCode {
   id: string;
@@ -20,6 +21,120 @@ interface Project {
 interface ShareCodesSectionProps {
   project: Project;
   initialCodes: ShareCode[];
+}
+
+interface IssueCodeDialogProps {
+  memo: string;
+  setMemo: (v: string) => void;
+  expiresAt: string;
+  setExpiresAt: (v: string) => void;
+  isPermanent: boolean;
+  setIsPermanent: (v: boolean) => void;
+  isIssuing: boolean;
+  issueError: string | null;
+  onCancel: () => void;
+  onSubmit: () => void;
+  triggerRef: React.RefObject<HTMLButtonElement | null>;
+}
+
+/**
+ * 코드 발급 모달 — useModalA11y 호출을 hook 일관성 위해 별도 컴포넌트로 분리.
+ * 모달이 마운트된 동안만 hook 이 살아있도록 보장.
+ */
+function IssueCodeDialog({
+  memo,
+  setMemo,
+  expiresAt,
+  setExpiresAt,
+  isPermanent,
+  setIsPermanent,
+  isIssuing,
+  issueError,
+  onCancel,
+  onSubmit,
+  triggerRef,
+}: IssueCodeDialogProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalA11y({ ref: dialogRef, onClose: onCancel, triggerRef });
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center">
+      <div className="absolute inset-0 bg-black/50" onClick={onCancel} />
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="issue-code-title"
+        className="relative rounded-xl bg-white p-6 shadow-xl dark:bg-zinc-900 w-full max-w-sm mx-4 outline-none"
+      >
+        <h3 id="issue-code-title" className="mb-4 font-semibold text-zinc-900 dark:text-zinc-50">새 공유 코드 발급</h3>
+
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="issue-code-memo" className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+              메모 (선택)
+            </label>
+            <input
+              id="issue-code-memo"
+              type="text"
+              value={memo}
+              onChange={(e) => setMemo(e.target.value)}
+              placeholder="예: 친구 공유용"
+              className="rounded-lg border border-zinc-300 px-4 py-2 text-sm outline-none focus:border-blue-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+            />
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+              만료일
+            </span>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={isPermanent}
+                onChange={(e) => setIsPermanent(e.target.checked)}
+              />
+              영구 (만료 없음)
+            </label>
+            {!isPermanent && (
+              <input
+                type="datetime-local"
+                aria-label="만료 일시"
+                value={expiresAt}
+                onChange={(e) => setExpiresAt(e.target.value)}
+                className="rounded-lg border border-zinc-300 px-4 py-2 text-sm outline-none focus:border-blue-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+              />
+            )}
+          </div>
+        </div>
+
+        {issueError && (
+          <p role="alert" className="mt-3 text-sm text-red-500">
+            {issueError}
+          </p>
+        )}
+
+        <div className="mt-5 flex gap-3">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="flex-1 rounded-full border border-zinc-300 py-2 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300"
+          >
+            취소
+          </button>
+          <button
+            type="button"
+            onClick={onSubmit}
+            disabled={isIssuing}
+            className="flex-1 rounded-full bg-blue-600 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+          >
+            {isIssuing ? "발급 중..." : "발급"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function getCodeStatus(code: ShareCode): "active" | "expired" | "revoked" {
@@ -45,6 +160,13 @@ export function ShareCodesSection({ project, initialCodes }: ShareCodesSectionPr
   // 에러 노출 — convention §3.2: 에러 상태를 명시적으로 처리. 발급/취소/복사 실패 시 인라인 표기.
   const [issueError, setIssueError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  // a11y: 모달 닫힘 시 포커스를 복귀시킬 발급 트리거 버튼 ref
+  const issueTriggerRef = useRef<HTMLButtonElement>(null);
+
+  const closeIssueModal = useCallback(() => {
+    setShowIssueModal(false);
+    setIssueError(null);
+  }, []);
 
   async function handleIssue() {
     setIsIssuing(true);
@@ -120,6 +242,7 @@ export function ShareCodesSection({ project, initialCodes }: ShareCodesSectionPr
       <div className="mb-4 flex items-center justify-between">
         <h2 className="font-semibold text-zinc-900 dark:text-zinc-50">공유 코드</h2>
         <button
+          ref={issueTriggerRef}
           type="button"
           onClick={() => setShowIssueModal(true)}
           className="rounded-full bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 transition-colors"
@@ -199,88 +322,21 @@ export function ShareCodesSection({ project, initialCodes }: ShareCodesSectionPr
         </ul>
       )}
 
-      {/* 코드 발급 모달 */}
+      {/* 코드 발급 모달 — a11y: focus trap + ESC + focus return */}
       {showIssueModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center">
-          <div
-            className="absolute inset-0 bg-black/50"
-            onClick={() => setShowIssueModal(false)}
-          />
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="issue-code-title"
-            className="relative rounded-xl bg-white p-6 shadow-xl dark:bg-zinc-900 w-full max-w-sm mx-4"
-          >
-            <h3 id="issue-code-title" className="mb-4 font-semibold text-zinc-900 dark:text-zinc-50">새 공유 코드 발급</h3>
-
-            <div className="flex flex-col gap-4">
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="issue-code-memo" className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
-                  메모 (선택)
-                </label>
-                <input
-                  id="issue-code-memo"
-                  type="text"
-                  value={memo}
-                  onChange={(e) => setMemo(e.target.value)}
-                  placeholder="예: 친구 공유용"
-                  className="rounded-lg border border-zinc-300 px-4 py-2 text-sm outline-none focus:border-blue-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
-                />
-              </div>
-
-              <div className="flex flex-col gap-2">
-                <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
-                  만료일
-                </span>
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={isPermanent}
-                    onChange={(e) => setIsPermanent(e.target.checked)}
-                  />
-                  영구 (만료 없음)
-                </label>
-                {!isPermanent && (
-                  <input
-                    type="datetime-local"
-                    aria-label="만료 일시"
-                    value={expiresAt}
-                    onChange={(e) => setExpiresAt(e.target.value)}
-                    className="rounded-lg border border-zinc-300 px-4 py-2 text-sm outline-none focus:border-blue-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
-                  />
-                )}
-              </div>
-            </div>
-
-            {issueError && (
-              <p role="alert" className="mt-3 text-sm text-red-500">
-                {issueError}
-              </p>
-            )}
-
-            <div className="mt-5 flex gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowIssueModal(false);
-                  setIssueError(null);
-                }}
-                className="flex-1 rounded-full border border-zinc-300 py-2 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300"
-              >
-                취소
-              </button>
-              <button
-                type="button"
-                onClick={handleIssue}
-                disabled={isIssuing}
-                className="flex-1 rounded-full bg-blue-600 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-              >
-                {isIssuing ? "발급 중..." : "발급"}
-              </button>
-            </div>
-          </div>
-        </div>
+        <IssueCodeDialog
+          memo={memo}
+          setMemo={setMemo}
+          expiresAt={expiresAt}
+          setExpiresAt={setExpiresAt}
+          isPermanent={isPermanent}
+          setIsPermanent={setIsPermanent}
+          isIssuing={isIssuing}
+          issueError={issueError}
+          onCancel={closeIssueModal}
+          onSubmit={handleIssue}
+          triggerRef={issueTriggerRef}
+        />
       )}
     </section>
   );

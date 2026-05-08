@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { signIn } from "next-auth/react";
+import { useModalA11y } from "@/lib/use-modal-a11y";
 
 const DISMISSED_KEY = "snapshare_login_dismissed";
 
@@ -17,27 +18,61 @@ export function LoginRecommendModal() {
   const [isVisible, setIsVisible] = useState(() => !isDismissed());
   const [dontShowAgain, setDontShowAgain] = useState(false);
 
-  function handleDismiss() {
+  const handleDismiss = useCallback(() => {
     if (dontShowAgain) {
       localStorage.setItem(DISMISSED_KEY, "1");
     }
     setIsVisible(false);
-  }
+  }, [dontShowAgain]);
 
-  function handleLogin() {
+  const handleLogin = useCallback(() => {
     void signIn("google");
-  }
+  }, []);
 
+  // hook 일관성: isVisible=false 일 때 자식이 mount 되지 않아 useModalA11y 가
+  // 호출되지 않도록 부모에서 분기. focus trap/ESC 리스너는 모달이 보일 때만 활성화.
   if (!isVisible) return null;
 
   return (
+    <LoginRecommendModalContent
+      dontShowAgain={dontShowAgain}
+      setDontShowAgain={setDontShowAgain}
+      onDismiss={handleDismiss}
+      onLogin={handleLogin}
+    />
+  );
+}
+
+interface LoginRecommendModalContentProps {
+  dontShowAgain: boolean;
+  setDontShowAgain: (v: boolean) => void;
+  onDismiss: () => void;
+  onLogin: () => void;
+}
+
+/**
+ * 모달 본체 — useModalA11y 호출이 mount 시점에만 일어나도록 분리.
+ * a11y: 트리거 ref 가 없는 자동 노출 모달이므로 focus return 은 생략. [Assumption]
+ */
+function LoginRecommendModalContent({
+  dontShowAgain,
+  setDontShowAgain,
+  onDismiss,
+  onLogin,
+}: LoginRecommendModalContentProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalA11y({ ref: dialogRef, onClose: onDismiss });
+
+  return (
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
-      <div className="absolute inset-0 bg-black/40" onClick={handleDismiss} />
+      <div className="absolute inset-0 bg-black/40" onClick={onDismiss} />
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="login-recommend-title"
-        className="relative w-full max-w-sm rounded-t-2xl bg-white p-6 shadow-xl dark:bg-zinc-900 sm:rounded-2xl mx-4"
+        className="relative w-full max-w-sm rounded-t-2xl bg-white p-6 shadow-xl dark:bg-zinc-900 sm:rounded-2xl mx-4 outline-none"
       >
         <h2 id="login-recommend-title" className="mb-2 text-base font-semibold text-zinc-900 dark:text-zinc-50">
           Google로 로그인하면 더 편리해요
@@ -58,14 +93,14 @@ export function LoginRecommendModal() {
         <div className="flex flex-col gap-2">
           <button
             type="button"
-            onClick={handleLogin}
+            onClick={onLogin}
             className="rounded-full bg-blue-600 py-2.5 text-sm font-medium text-white hover:bg-blue-700 transition-colors"
           >
             Google로 로그인
           </button>
           <button
             type="button"
-            onClick={handleDismiss}
+            onClick={onDismiss}
             className="rounded-full py-2.5 text-sm text-zinc-600 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
           >
             지금은 둘러보기

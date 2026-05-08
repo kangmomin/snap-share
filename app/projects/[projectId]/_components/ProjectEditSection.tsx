@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useModalA11y } from "@/lib/use-modal-a11y";
 
 interface Project {
   id: string;
@@ -14,6 +15,64 @@ interface ProjectEditSectionProps {
   project: Project;
 }
 
+interface DeleteConfirmDialogProps {
+  isDeleting: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+  triggerRef: React.RefObject<HTMLButtonElement | null>;
+}
+
+/**
+ * 삭제 확인 모달 — useModalA11y 를 호출해야 하는데 hook 은 컴포넌트가 마운트된
+ * 동안만 의미가 있다. 부모에서 조건부로 렌더링하면 되지만 hook 호출이
+ * 부모 렌더 트리 안에서 일관되게 일어나야 하므로 별도 컴포넌트로 분리.
+ */
+function DeleteConfirmDialog({
+  isDeleting,
+  onCancel,
+  onConfirm,
+  triggerRef,
+}: DeleteConfirmDialogProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalA11y({ ref: dialogRef, onClose: onCancel, triggerRef });
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center">
+      <div className="absolute inset-0 bg-black/50" onClick={onCancel} />
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="delete-project-title"
+        className="relative rounded-xl bg-white p-6 shadow-xl dark:bg-zinc-900 w-full max-w-sm mx-4 outline-none"
+      >
+        <h3 id="delete-project-title" className="mb-2 font-semibold text-zinc-900 dark:text-zinc-50">프로젝트 삭제</h3>
+        <p className="mb-4 text-sm text-zinc-500">
+          이 프로젝트와 모든 공유 코드가 삭제됩니다. 복구할 수 없습니다.
+        </p>
+        <div className="flex gap-3">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="flex-1 rounded-full border border-zinc-300 py-2 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300"
+          >
+            취소
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={isDeleting}
+            className="flex-1 rounded-full bg-red-600 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+          >
+            {isDeleting ? "삭제 중..." : "삭제"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function ProjectEditSection({ project }: ProjectEditSectionProps) {
   const router = useRouter();
   const [title, setTitle] = useState(project.title);
@@ -23,6 +82,10 @@ export function ProjectEditSection({ project }: ProjectEditSectionProps) {
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  // a11y: 모달 닫힘 시 포커스를 복귀시킬 삭제 버튼 ref
+  const deleteTriggerRef = useRef<HTMLButtonElement>(null);
+
+  const closeDeleteConfirm = useCallback(() => setShowDeleteConfirm(false), []);
 
   async function handleSave() {
     setSaveError(null);
@@ -68,6 +131,7 @@ export function ProjectEditSection({ project }: ProjectEditSectionProps) {
       <div className="mb-4 flex items-center justify-between">
         <h2 className="font-semibold text-zinc-900 dark:text-zinc-50">프로젝트 설정</h2>
         <button
+          ref={deleteTriggerRef}
           type="button"
           onClick={() => setShowDeleteConfirm(true)}
           className="text-sm text-red-500 hover:text-red-700"
@@ -132,39 +196,14 @@ export function ProjectEditSection({ project }: ProjectEditSectionProps) {
         </button>
       </div>
 
-      {/* 삭제 확인 모달 */}
+      {/* 삭제 확인 모달 — a11y: focus trap + ESC + focus return */}
       {showDeleteConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center">
-          <div className="absolute inset-0 bg-black/50" onClick={() => setShowDeleteConfirm(false)} />
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-project-title"
-            className="relative rounded-xl bg-white p-6 shadow-xl dark:bg-zinc-900 w-full max-w-sm mx-4"
-          >
-            <h3 id="delete-project-title" className="mb-2 font-semibold text-zinc-900 dark:text-zinc-50">프로젝트 삭제</h3>
-            <p className="mb-4 text-sm text-zinc-500">
-              이 프로젝트와 모든 공유 코드가 삭제됩니다. 복구할 수 없습니다.
-            </p>
-            <div className="flex gap-3">
-              <button
-                type="button"
-                onClick={() => setShowDeleteConfirm(false)}
-                className="flex-1 rounded-full border border-zinc-300 py-2 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300"
-              >
-                취소
-              </button>
-              <button
-                type="button"
-                onClick={handleDelete}
-                disabled={isDeleting}
-                className="flex-1 rounded-full bg-red-600 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
-              >
-                {isDeleting ? "삭제 중..." : "삭제"}
-              </button>
-            </div>
-          </div>
-        </div>
+        <DeleteConfirmDialog
+          isDeleting={isDeleting}
+          onCancel={closeDeleteConfirm}
+          onConfirm={handleDelete}
+          triggerRef={deleteTriggerRef}
+        />
       )}
     </section>
   );

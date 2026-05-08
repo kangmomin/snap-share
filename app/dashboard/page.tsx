@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { auth, signOut } from "@/lib/auth";
@@ -16,8 +17,14 @@ export default async function DashboardPage() {
       {/* 헤더 */}
       <header className="border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
-          <Link href="/dashboard" className="text-lg font-bold text-zinc-900 dark:text-zinc-50">
-            Snap Share
+          <Link href="/dashboard" aria-label="snap-share 대시보드">
+            <Image
+              src="/logo-wordmark.svg"
+              alt="snap-share"
+              width={140}
+              height={32}
+              priority
+            />
           </Link>
           <div className="flex items-center gap-4">
             <span className="text-sm text-zinc-500">

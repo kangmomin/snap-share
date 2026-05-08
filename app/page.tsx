@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { redirect } from "next/navigation";
 import { auth, signIn } from "@/lib/auth";
 
@@ -11,9 +12,17 @@ export default async function HomePage() {
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-8 p-8">
-      <div className="text-center">
-        <h1 className="text-3xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
-          Snap Share
+      <div className="flex flex-col items-center text-center">
+        <Image
+          src="/logo.svg"
+          alt="snap-share"
+          width={88}
+          height={88}
+          priority
+          className="drop-shadow-md"
+        />
+        <h1 className="mt-5 text-3xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
+          snap-share
         </h1>
         <p className="mt-2 text-zinc-500 dark:text-zinc-400">
           Google Drive 폴더를 손쉽게 공유하세요

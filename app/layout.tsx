@@ -14,8 +14,12 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Snap Share — Google Drive Image Downloader",
-  description: "Preview and batch-download images from a Google Drive folder",
+  title: "snap-share — Google Drive 이미지 공유",
+  description: "Google Drive 폴더의 이미지를 골라 일괄 다운로드 / 공유 코드로 손쉽게 공유",
+  icons: {
+    icon: [{ url: "/logo.svg", type: "image/svg+xml" }],
+    apple: "/logo.svg",
+  },
 };
 
 export default function RootLayout({

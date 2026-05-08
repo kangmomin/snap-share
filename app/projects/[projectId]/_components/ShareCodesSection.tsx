@@ -42,9 +42,13 @@ export function ShareCodesSection({ project, initialCodes }: ShareCodesSectionPr
   const [expiresAt, setExpiresAt] = useState("");
   const [isPermanent, setIsPermanent] = useState(true);
   const [copied, setCopied] = useState<string | null>(null);
+  // 에러 노출 — convention §3.2: 에러 상태를 명시적으로 처리. 발급/취소/복사 실패 시 인라인 표기.
+  const [issueError, setIssueError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   async function handleIssue() {
     setIsIssuing(true);
+    setIssueError(null);
     try {
       // datetime-local 값은 "YYYY-MM-DDTHH:mm" 형식 (timezone 없음).
       // zod z.string().datetime() 은 ISO 8601 with timezone 을 요구하므로 변환 필요.
@@ -61,7 +65,10 @@ export function ShareCodesSection({ project, initialCodes }: ShareCodesSectionPr
           expiresAt: expiresAtIso,
         }),
       });
-      if (!res.ok) throw new Error("코드 발급 실패");
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(body.error ?? "코드 발급 실패");
+      }
       const newCode = (await res.json()) as ShareCode;
       setCodes((prev) => [...prev, newCode]);
       setShowIssueModal(false);
@@ -69,31 +76,43 @@ export function ShareCodesSection({ project, initialCodes }: ShareCodesSectionPr
       setExpiresAt("");
       setIsPermanent(true);
       router.refresh();
-    } catch {
-      // 에러 무시 — 이미 isIssuing UI가 있음
+    } catch (err) {
+      setIssueError(err instanceof Error ? err.message : "코드 발급 실패");
     } finally {
       setIsIssuing(false);
     }
   }
 
   async function handleRevoke(codeId: string) {
-    const res = await fetch(`/api/projects/${project.id}/codes/${codeId}`, {
-      method: "DELETE",
-    });
-    if (res.ok) {
+    setActionError(null);
+    try {
+      const res = await fetch(`/api/projects/${project.id}/codes/${codeId}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        throw new Error("코드 취소 실패");
+      }
       setCodes((prev) =>
         prev.map((c) =>
           c.id === codeId ? { ...c, revokedAt: new Date() } : c
         )
       );
       router.refresh();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "코드 취소 실패");
     }
   }
 
   async function copyToClipboard(text: string, id: string) {
-    await navigator.clipboard.writeText(text);
-    setCopied(id);
-    setTimeout(() => setCopied(null), 2000);
+    setActionError(null);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(id);
+      setTimeout(() => setCopied(null), 2000);
+    } catch {
+      // 보안 정책(secure context 미충족)이나 권한 거부 등으로 clipboard 실패 시 사용자에게 노출
+      setActionError("클립보드 복사 실패 — 브라우저 권한을 확인해 주세요.");
+    }
   }
 
   return (
@@ -107,6 +126,12 @@ export function ShareCodesSection({ project, initialCodes }: ShareCodesSectionPr
           + 새 코드 발급
         </button>
       </div>
+
+      {actionError && (
+        <p role="alert" className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600 dark:bg-red-900/20 dark:text-red-400">
+          {actionError}
+        </p>
+      )}
 
       {codes.length === 0 ? (
         <p className="text-sm text-zinc-500">아직 공유 코드가 없습니다.</p>
@@ -218,9 +243,18 @@ export function ShareCodesSection({ project, initialCodes }: ShareCodesSectionPr
               </div>
             </div>
 
+            {issueError && (
+              <p role="alert" className="mt-3 text-sm text-red-500">
+                {issueError}
+              </p>
+            )}
+
             <div className="mt-5 flex gap-3">
               <button
-                onClick={() => setShowIssueModal(false)}
+                onClick={() => {
+                  setShowIssueModal(false);
+                  setIssueError(null);
+                }}
                 className="flex-1 rounded-full border border-zinc-300 py-2 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300"
               >
                 취소

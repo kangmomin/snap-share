@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { listProjects, createProject } from "@/lib/projects";
+import { listProjects, createProject, ProjectValidationError } from "@/lib/projects";
 import { requireSession } from "@/lib/route-auth";
 import { z } from "zod";
 
@@ -39,7 +39,15 @@ export async function POST(req: NextRequest) {
     });
     return NextResponse.json(project, { status: 201 });
   } catch (err) {
+    // ProjectValidationError 는 statusCode + userMessage 를 보존해 응답
+    if (err instanceof ProjectValidationError) {
+      return NextResponse.json(
+        { error: "VALIDATION", message: err.userMessage },
+        { status: err.statusCode }
+      );
+    }
+    console.error("[POST /api/projects] unexpected error:", err);
     const message = err instanceof Error ? err.message : "생성 실패";
-    return NextResponse.json({ error: message }, { status: 400 });
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

@@ -28,8 +28,13 @@ export function NewProjectForm() {
       });
 
       if (!res.ok) {
-        const body = (await res.json()) as { error?: string };
-        throw new Error(body.error ?? "프로젝트 생성 실패");
+        // 서버는 VALIDATION 에러 시 { error: 'VALIDATION', message } 형태로 응답한다.
+        // message 가 있으면 우선 노출, 없으면 error code, 둘 다 없으면 fallback.
+        const body = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          message?: string;
+        };
+        throw new Error(body.message ?? body.error ?? "프로젝트 생성 실패");
       }
 
       const project = (await res.json()) as { id: string };

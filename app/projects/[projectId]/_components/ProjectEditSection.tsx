@@ -157,10 +157,10 @@ export function ProjectEditSection({ project }: ProjectEditSectionProps) {
         </div>
 
         {/* 공유 모드 */}
-        <div className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+        <fieldset className="flex flex-col gap-1.5">
+          <legend className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
             공유 모드
-          </span>
+          </legend>
           <div className="flex gap-3">
             {(["token", "public"] as const).map((mode) => (
               <label key={mode} className="flex cursor-pointer items-center gap-2">
@@ -177,13 +177,13 @@ export function ProjectEditSection({ project }: ProjectEditSectionProps) {
               </label>
             ))}
           </div>
-        </div>
+        </fieldset>
 
         {saveError && (
-          <p className="text-sm text-red-500">{saveError}</p>
+          <p role="alert" className="text-sm text-red-500">{saveError}</p>
         )}
         {saveSuccess && (
-          <p className="text-sm text-green-600">저장되었습니다.</p>
+          <p role="status" aria-live="polite" className="text-sm text-green-600">저장되었습니다.</p>
         )}
 
         <button

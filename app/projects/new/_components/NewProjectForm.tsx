@@ -51,7 +51,7 @@ export function NewProjectForm() {
       {/* 제목 */}
       <div className="flex flex-col gap-1.5">
         <label htmlFor="title" className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
-          프로젝트 제목 <span className="text-red-500">*</span>
+          프로젝트 제목 <span aria-hidden="true" className="text-red-500">*</span>
         </label>
         <input
           id="title"
@@ -68,7 +68,7 @@ export function NewProjectForm() {
       {/* 폴더 URL */}
       <div className="flex flex-col gap-1.5">
         <label htmlFor="folderUrl" className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
-          Google Drive 폴더 URL <span className="text-red-500">*</span>
+          Google Drive 폴더 URL <span aria-hidden="true" className="text-red-500">*</span>
         </label>
         <input
           id="folderUrl"

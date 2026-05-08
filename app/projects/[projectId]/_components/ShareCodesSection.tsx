@@ -85,10 +85,10 @@ function IssueCodeDialog({
             />
           </div>
 
-          <div className="flex flex-col gap-2">
-            <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+          <fieldset className="flex flex-col gap-2">
+            <legend className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
               만료일
-            </span>
+            </legend>
             <label className="flex items-center gap-2 text-sm">
               <input
                 type="checkbox"
@@ -106,7 +106,7 @@ function IssueCodeDialog({
                 className="rounded-lg border border-zinc-300 px-4 py-2 text-sm outline-none focus:border-blue-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
               />
             )}
-          </div>
+          </fieldset>
         </div>
 
         {issueError && (
@@ -298,6 +298,9 @@ export function ShareCodesSection({ project, initialCodes }: ShareCodesSectionPr
                   <div className="flex items-center gap-2 shrink-0">
                     {status === "active" && (
                       <>
+                        <span role="status" aria-live="polite" className="sr-only">
+                          {copied === code.id ? "링크가 클립보드에 복사되었습니다" : ""}
+                        </span>
                         <button
                           type="button"
                           onClick={() => copyToClipboard(shareUrl, code.id)}

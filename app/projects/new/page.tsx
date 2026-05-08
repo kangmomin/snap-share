@@ -14,7 +14,7 @@ export default async function NewProjectPage() {
       <header className="border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
         <div className="mx-auto flex max-w-2xl items-center px-4 py-3">
           <Link href="/dashboard" className="text-sm text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200">
-            ← 대시보드
+            <span aria-hidden="true">←</span> 대시보드
           </Link>
         </div>
       </header>

@@ -11,7 +11,9 @@ function isDismissed(): boolean {
 }
 
 export function LoginRecommendModal() {
-  // 초기 상태를 lazy initializer 로 설정 — useEffect + setState 패턴 불필요
+  // lazy initializer 로 초기 상태 결정 — useEffect + setState 패턴 사용 시
+  // SSR 은 false, hydration 은 실제 값으로 다르게 계산되어 React 19 hydration 경고가 발생.
+  // lazy initializer 는 클라이언트에서만 실행되므로 이 컴포넌트가 "use client"로 선언된 경우 안전.
   const [isVisible, setIsVisible] = useState(() => !isDismissed());
   const [dontShowAgain, setDontShowAgain] = useState(false);
 

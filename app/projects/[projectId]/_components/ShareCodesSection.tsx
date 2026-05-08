@@ -46,12 +46,19 @@ export function ShareCodesSection({ project, initialCodes }: ShareCodesSectionPr
   async function handleIssue() {
     setIsIssuing(true);
     try {
+      // datetime-local 값은 "YYYY-MM-DDTHH:mm" 형식 (timezone 없음).
+      // zod z.string().datetime() 은 ISO 8601 with timezone 을 요구하므로 변환 필요.
+      const expiresAtIso =
+        !isPermanent && expiresAt
+          ? new Date(expiresAt).toISOString()
+          : null;
+
       const res = await fetch(`/api/projects/${project.id}/codes`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           memo: memo || undefined,
-          expiresAt: isPermanent ? null : expiresAt || null,
+          expiresAt: expiresAtIso,
         }),
       });
       if (!res.ok) throw new Error("코드 발급 실패");

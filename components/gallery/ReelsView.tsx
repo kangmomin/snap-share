@@ -39,6 +39,7 @@ export function ReelsView({
 }: ReelsViewProps) {
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const [direction, setDirection] = useState(0);
+  const [isLoaded, setIsLoaded] = useState(false);
   const touchStartY = useRef<number | null>(null);
 
   const currentImage = images[currentIndex];
@@ -49,6 +50,29 @@ export function ReelsView({
       onLoadMore();
     }
   }, [currentIndex, images.length, hasNextPage, isFetchingNextPage, onLoadMore]);
+
+  // 인접 이미지 프리로드 — 다음 2장 + 이전 1장을 백그라운드에서 캐시 워밍.
+  // new Image() 가 디코딩까지 트리거하므로 실제 swipe 시 즉시 표시된다.
+  useEffect(() => {
+    const offsets = [1, 2, -1];
+    const preloaders: HTMLImageElement[] = [];
+    for (const off of offsets) {
+      const target = images[currentIndex + off];
+      if (!target) continue;
+      const img = new Image();
+      img.src = target.fullUrl;
+      preloaders.push(img);
+    }
+    return () => {
+      // 언마운트/인덱스 변경 시 진행 중 요청 중단
+      for (const img of preloaders) img.src = "";
+    };
+  }, [currentIndex, images]);
+
+  // 새 이미지로 전환 시 로딩 상태 reset. <img> 는 onLoadStart 미지원이라 키 기반으로 처리.
+  useEffect(() => {
+    setIsLoaded(false);
+  }, [currentImage?.id]);
 
   // 키보드 네비게이션 (a11y): ↓ 다음, ↑ 이전, ESC 그리드 복귀
   // 끝 인덱스에서 ↓ 입력 시 hasNextPage 가 있으면 추가 fetch 트리거.
@@ -186,7 +210,18 @@ export function ReelsView({
             src={currentImage.fullUrl}
             alt={currentImage.name}
             className="max-h-full max-w-full object-contain"
+            decoding="async"
+            fetchPriority="high"
+            onLoad={() => setIsLoaded(true)}
           />
+          {!isLoaded && (
+            <div
+              className="absolute inset-0 flex items-center justify-center pointer-events-none"
+              aria-hidden="true"
+            >
+              <div className="h-10 w-10 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+            </div>
+          )}
         </motion.div>
       </AnimatePresence>
 

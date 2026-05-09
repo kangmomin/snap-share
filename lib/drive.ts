@@ -6,7 +6,7 @@ export interface DriveImage {
   mimeType: string;
   /** 그리드용 썸네일 (~400px) */
   thumbnailUrl: string;
-  /** 릴스용 썸네일 (~2000px) */
+  /** 릴스용 썸네일 (~1600px) */
   fullUrl: string;
 }
 
@@ -78,7 +78,7 @@ export async function listImages(
       name: f.name,
       mimeType: f.mimeType,
       thumbnailUrl: resizeThumbnail(f.thumbnailLink, 400),
-      fullUrl: resizeThumbnail(f.thumbnailLink, 2000),
+      fullUrl: resizeThumbnail(f.thumbnailLink, 1600),
     }));
 
   return {

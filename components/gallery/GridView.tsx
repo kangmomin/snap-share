@@ -46,12 +46,40 @@ export function GridView({
   onOpenReels,
 }: GridViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const sentinelRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const dragStart = useRef<{ x: number; y: number } | null>(null);
   // pointerDown 시점의 Shift 키 상태를 보존 (move/up 시점이 아닌 down 시점이 기준)
   const dragShift = useRef(false);
   const [dragRect, setDragRect] = useState<DragRect | null>(null);
   const isDragging = useRef(false);
+
+  // 무한 스크롤: sentinel 이 스크롤 컨테이너 안에서 보이면 다음 페이지 fetch.
+  // rootMargin 200px 로 사용자가 끝에 닿기 전 미리 로드해 끊김을 줄인다.
+  // onLoadMore 는 매 렌더마다 새 함수일 수 있으므로 ref 로 latest 값을 추적해
+  // observer 를 매번 재생성하지 않는다.
+  const onLoadMoreRef = useRef(onLoadMore);
+  useEffect(() => {
+    onLoadMoreRef.current = onLoadMore;
+  }, [onLoadMore]);
+
+  useEffect(() => {
+    if (!hasNextPage || isFetchingNextPage) return;
+    const sentinel = sentinelRef.current;
+    const root = containerRef.current;
+    if (!sentinel || !root) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          onLoadMoreRef.current();
+        }
+      },
+      { root, rootMargin: "200px" }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasNextPage, isFetchingNextPage]);
 
   const handlePointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     // 체크박스 버튼 클릭은 드래그 시작 제외
@@ -181,13 +209,13 @@ export function GridView({
       ))}
 
       {hasNextPage && (
-        <button
-          onClick={onLoadMore}
-          disabled={isFetchingNextPage}
-          className="col-span-full mt-2 rounded py-2 text-sm text-zinc-500 hover:text-zinc-800 disabled:opacity-50"
+        <div
+          ref={sentinelRef}
+          className="col-span-full flex justify-center py-3 text-sm text-zinc-500"
+          aria-live="polite"
         >
-          {isFetchingNextPage ? "불러오는 중..." : "더 보기"}
-        </button>
+          {isFetchingNextPage ? "불러오는 중..." : ""}
+        </div>
       )}
 
       {/* 드래그 선택 박스 오버레이 (dragRect 가 set 되는 시점이 곧 isDragging=true) */}

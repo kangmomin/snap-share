@@ -9,6 +9,7 @@ const CreateProjectSchema = z.object({
   title: z.string().min(1).max(120),
   folderUrl: z.string().min(1),
   shareMode: z.enum(["token", "public"]).optional(),
+  purpose: z.enum(["download", "select"]).optional(),
 });
 
 export async function GET() {

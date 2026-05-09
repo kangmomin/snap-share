@@ -2,6 +2,7 @@
 
 import { useRef, useState, useCallback, useEffect } from "react";
 import type { DriveImage } from "@/lib/drive";
+import type { GuestSelection } from "./GalleryView";
 
 interface GridViewProps {
   images: DriveImage[];
@@ -15,6 +16,10 @@ interface GridViewProps {
   hasNextPage: boolean | undefined;
   isFetchingNextPage: boolean;
   onOpenReels: (index: number) => void;
+  /** true: 셀렉 모드(게스트). 체크박스/드래그 대신 ♡/별점 뱃지 표시. */
+  selectMode?: boolean;
+  /** 셀렉 모드에서 이미지별 게스트 평가 상태 (id 기준) */
+  guestSelections?: Map<string, GuestSelection>;
 }
 
 interface DragRect {
@@ -44,6 +49,8 @@ export function GridView({
   hasNextPage,
   isFetchingNextPage,
   onOpenReels,
+  selectMode = false,
+  guestSelections,
 }: GridViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -82,6 +89,8 @@ export function GridView({
   }, [hasNextPage, isFetchingNextPage]);
 
   const handlePointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    // 셀렉 모드는 다운로드용 selection 이 없어 드래그 선택 자체를 비활성
+    if (selectMode) return;
     // 체크박스 버튼 클릭은 드래그 시작 제외
     if ((e.target as HTMLElement).closest("button")) return;
     // 스크롤 컨테이너 내부의 img 클릭도 제외 (릴스 열기 용)
@@ -98,7 +107,7 @@ export function GridView({
     dragShift.current = e.shiftKey;
     isDragging.current = false;
     container.setPointerCapture(e.pointerId);
-  }, []);
+  }, [selectMode]);
 
   const handlePointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     if (!dragStart.current) return;
@@ -205,6 +214,8 @@ export function GridView({
             if (el) itemRefs.current.set(img.id, el);
             else itemRefs.current.delete(img.id);
           }}
+          selectMode={selectMode}
+          selection={guestSelections?.get(img.id)}
         />
       ))}
 
@@ -241,9 +252,19 @@ interface GridItemProps {
   onToggleSelect: () => void;
   onOpenReels: () => void;
   itemRef: (el: HTMLDivElement | null) => void;
+  selectMode?: boolean;
+  selection?: GuestSelection;
 }
 
-function GridItem({ image, isSelected, onToggleSelect, onOpenReels, itemRef }: GridItemProps) {
+function GridItem({
+  image,
+  isSelected,
+  onToggleSelect,
+  onOpenReels,
+  itemRef,
+  selectMode = false,
+  selection,
+}: GridItemProps) {
   return (
     <div
       ref={itemRef}
@@ -266,35 +287,85 @@ function GridItem({ image, isSelected, onToggleSelect, onOpenReels, itemRef }: G
           draggable={false}
         />
       </button>
-      {/* 선택 체크박스 */}
-      <button
-        type="button"
-        role="checkbox"
-        aria-checked={isSelected}
-        onClick={(e) => {
-          e.stopPropagation();
-          onToggleSelect();
-        }}
-        aria-label={`${image.name} 선택`}
-        className={`absolute left-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full border-2 transition-all ${
-          isSelected
-            ? "border-blue-500 bg-blue-500 text-white"
-            : "border-white bg-black/30 text-transparent group-hover:text-white"
+
+      {selectMode ? (
+        // 셀렉 모드: 좋아요/별점 뱃지 (읽기 전용 — 편집은 릴스에서)
+        <SelectionBadges selection={selection} fileName={image.name} />
+      ) : (
+        // 일반 모드: 다운로드용 선택 체크박스
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={isSelected}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleSelect();
+          }}
+          aria-label={`${image.name} 선택`}
+          className={`absolute left-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full border-2 transition-all ${
+            isSelected
+              ? "border-blue-500 bg-blue-500 text-white"
+              : "border-white bg-black/30 text-transparent group-hover:text-white"
+          }`}
+        >
+          {isSelected && (
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+              <path
+                d="M10 3L5 8.5 2 5.5"
+                stroke="currentColor"
+                strokeWidth="2"
+                fill="none"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          )}
+        </button>
+      )}
+    </div>
+  );
+}
+
+interface SelectionBadgesProps {
+  selection: GuestSelection | undefined;
+  fileName: string;
+}
+
+/**
+ * 셀렉 모드 그리드 뱃지 — 좋아요(♡) 와 별점(★N) 을 좌상/우상 코너에 표시.
+ * 클릭은 부모 버튼(이미지) 으로 propagate 되어 릴스가 열린다.
+ */
+function SelectionBadges({ selection, fileName }: SelectionBadgesProps) {
+  const liked = selection?.liked ?? false;
+  const rating = selection?.rating ?? null;
+
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between p-1.5">
+      {/* 좋아요 */}
+      <span
+        className={`flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-xs font-semibold shadow ${
+          liked ? "bg-red-500 text-white" : "bg-black/40 text-white/60"
         }`}
+        aria-label={liked ? `${fileName} 좋아요` : `${fileName} 좋아요 미부여`}
       >
-        {isSelected && (
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
-            <path
-              d="M10 3L5 8.5 2 5.5"
-              stroke="currentColor"
-              strokeWidth="2"
-              fill="none"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        )}
-      </button>
+        ♡
+      </span>
+      {/* 별점 */}
+      {rating !== null ? (
+        <span
+          className="flex h-6 min-w-6 items-center justify-center rounded-full bg-yellow-400 px-1.5 text-xs font-semibold text-black shadow"
+          aria-label={`${fileName} 별점 ${rating}점`}
+        >
+          ★{rating}
+        </span>
+      ) : (
+        <span
+          className="flex h-6 min-w-6 items-center justify-center rounded-full bg-black/40 px-1.5 text-xs font-semibold text-white/60 shadow"
+          aria-label={`${fileName} 별점 미부여`}
+        >
+          ★
+        </span>
+      )}
     </div>
   );
 }

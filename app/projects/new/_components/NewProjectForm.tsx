@@ -8,6 +8,7 @@ export function NewProjectForm() {
   const [title, setTitle] = useState("");
   const [folderUrl, setFolderUrl] = useState("");
   const [shareMode, setShareMode] = useState<"token" | "public">("token");
+  const [purpose, setPurpose] = useState<"download" | "select">("download");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -24,7 +25,7 @@ export function NewProjectForm() {
       const res = await fetch("/api/projects", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, folderUrl, shareMode }),
+        body: JSON.stringify({ title, folderUrl, shareMode, purpose }),
       });
 
       if (!res.ok) {
@@ -80,6 +81,45 @@ export function NewProjectForm() {
           className="rounded-lg border border-zinc-300 px-4 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
         />
       </div>
+
+      {/* 용도 */}
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1 text-sm font-medium text-zinc-700 dark:text-zinc-300">
+          용도
+        </legend>
+        <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-zinc-200 p-3 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800">
+          <input
+            type="radio"
+            name="purpose"
+            value="download"
+            checked={purpose === "download"}
+            onChange={() => setPurpose("download")}
+            className="mt-0.5"
+          />
+          <span className="text-sm">
+            <span className="font-medium text-zinc-900 dark:text-zinc-50">다운로드용</span>
+            <span className="block text-xs text-zinc-500">
+              일반 갤러리. 게스트가 이미지를 선택해 다운로드할 수 있습니다.
+            </span>
+          </span>
+        </label>
+        <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-zinc-200 p-3 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800">
+          <input
+            type="radio"
+            name="purpose"
+            value="select"
+            checked={purpose === "select"}
+            onChange={() => setPurpose("select")}
+            className="mt-0.5"
+          />
+          <span className="text-sm">
+            <span className="font-medium text-zinc-900 dark:text-zinc-50">셀렉용</span>
+            <span className="block text-xs text-zinc-500">
+              게스트가 좋아요(♡)와 별점(★ 1–5)을 매깁니다. 결과는 관리자만 확인할 수 있고 다운로드는 비활성화됩니다.
+            </span>
+          </span>
+        </label>
+      </fieldset>
 
       {/* 공유 모드 */}
       <fieldset className="flex flex-col gap-2">

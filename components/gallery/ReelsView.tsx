@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X } from "lucide-react";
 import type { DriveImage } from "@/lib/drive";
+import type { GuestSelection } from "./GalleryView";
 
 interface ReelsViewProps {
   images: DriveImage[];
@@ -15,6 +16,12 @@ interface ReelsViewProps {
   isFetchingNextPage: boolean;
   /** ESC 또는 X 버튼으로 그리드 모드로 복귀 */
   onExitReels?: () => void;
+  /** 셀렉 모드 — 다운로드용 selection 대신 ♡/별점 UI 사용 */
+  selectMode?: boolean;
+  /** 셀렉 모드에서 이미지별 게스트 평가 상태 */
+  guestSelections?: Map<string, GuestSelection>;
+  /** 셀렉 모드에서 평가 갱신 — 낙관적 업데이트 후 서버 POST */
+  onUpdateSelection?: (image: DriveImage, patch: Partial<GuestSelection>) => void;
 }
 
 export function ReelsView({
@@ -26,6 +33,9 @@ export function ReelsView({
   hasNextPage,
   isFetchingNextPage,
   onExitReels,
+  selectMode = false,
+  guestSelections,
+  onUpdateSelection,
 }: ReelsViewProps) {
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const [direction, setDirection] = useState(0);
@@ -118,6 +128,21 @@ export function ReelsView({
   if (!currentImage) return null;
 
   const isSelected = selected.has(currentImage.id);
+  const guestSelection = guestSelections?.get(currentImage.id);
+  const guestLiked = guestSelection?.liked ?? false;
+  const guestRating = guestSelection?.rating ?? null;
+
+  // 별점 클릭: 같은 별 다시 누르면 해제(null), 다른 별이면 그 별로 변경.
+  function handleRatingClick(star: 1 | 2 | 3 | 4 | 5) {
+    if (!onUpdateSelection) return;
+    const next = guestRating === star ? null : star;
+    onUpdateSelection(currentImage, { rating: next });
+  }
+
+  function handleSelectLike() {
+    if (!onUpdateSelection) return;
+    onUpdateSelection(currentImage, { liked: !guestLiked });
+  }
 
   return (
     <div
@@ -165,17 +190,51 @@ export function ReelsView({
         </motion.div>
       </AnimatePresence>
 
-      {/* 하단 UI: 하트(선택) 토글만 (카운터는 상단으로 이동) */}
-      <div className="absolute bottom-4 left-0 right-0 flex items-center justify-end px-4">
-        <button
-          onClick={() => onToggleSelect(currentImage.id)}
-          aria-pressed={isSelected}
-          aria-label={`${currentImage.name} ${isSelected ? "선택 해제" : "선택"}`}
-          className="transition-transform active:scale-90"
-        >
-          <HeartIcon isFilled={isSelected} />
-        </button>
-      </div>
+      {/* 하단 UI — 셀렉 모드: ♡ 토글 + 별점 1-5 / 일반 모드: 다운로드용 ♡ 토글 */}
+      {selectMode ? (
+        <div className="absolute bottom-4 left-0 right-0 flex items-center justify-between gap-4 px-4">
+          {/* 별점 1~5 */}
+          <div className="flex items-center gap-1" role="radiogroup" aria-label={`${currentImage.name} 별점`}>
+            {([1, 2, 3, 4, 5] as const).map((star) => {
+              const filled = guestRating !== null && star <= guestRating;
+              return (
+                <button
+                  key={star}
+                  type="button"
+                  role="radio"
+                  aria-checked={guestRating === star}
+                  aria-label={`${star}점`}
+                  onClick={() => handleRatingClick(star)}
+                  className="transition-transform active:scale-90"
+                >
+                  <StarIcon isFilled={filled} />
+                </button>
+              );
+            })}
+          </div>
+          {/* 좋아요 */}
+          <button
+            type="button"
+            onClick={handleSelectLike}
+            aria-pressed={guestLiked}
+            aria-label={`${currentImage.name} ${guestLiked ? "좋아요 해제" : "좋아요"}`}
+            className="transition-transform active:scale-90"
+          >
+            <HeartIcon isFilled={guestLiked} />
+          </button>
+        </div>
+      ) : (
+        <div className="absolute bottom-4 left-0 right-0 flex items-center justify-end px-4">
+          <button
+            onClick={() => onToggleSelect(currentImage.id)}
+            aria-pressed={isSelected}
+            aria-label={`${currentImage.name} ${isSelected ? "선택 해제" : "선택"}`}
+            className="transition-transform active:scale-90"
+          >
+            <HeartIcon isFilled={isSelected} />
+          </button>
+        </div>
+      )}
 
       {/* 키보드 네비게이션 (데스크톱) */}
       {currentIndex > 0 && (
@@ -218,6 +277,28 @@ function HeartIcon({ isFilled }: HeartIconProps) {
       aria-hidden="true"
     >
       <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+    </svg>
+  );
+}
+
+interface StarIconProps {
+  isFilled: boolean;
+}
+
+function StarIcon({ isFilled }: StarIconProps) {
+  return (
+    <svg
+      width="28"
+      height="28"
+      viewBox="0 0 24 24"
+      fill={isFilled ? "#facc15" : "none"}
+      stroke={isFilled ? "#facc15" : "white"}
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
     </svg>
   );
 }

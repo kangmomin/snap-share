@@ -1,14 +1,17 @@
 import {
   boolean,
+  check,
   index,
   integer,
   pgTable,
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import type { AdapterAccountType } from "@auth/core/adapters";
 
 // ─── NextAuth 표준 테이블 (Drizzle adapter 공식 스키마) ───────────────────────
@@ -104,6 +107,10 @@ export const projects = pgTable(
     shareMode: text("share_mode", { enum: ["token", "public"] })
       .notNull()
       .default("token"),
+    // 프로젝트 용도. download = 다운로드 갤러리 (기본), select = 셀렉용 (♡/별점)
+    purpose: text("purpose", { enum: ["download", "select"] })
+      .notNull()
+      .default("download"),
     slug: varchar("slug", { length: 16 }).notNull().unique(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
@@ -131,4 +138,41 @@ export const shareCodes = pgTable(
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
   },
   (t) => [index("share_codes_project_id_idx").on(t.projectId)]
+);
+
+// 셀렉용 프로젝트의 게스트 평가 — (project, code, drive_file) 조합당 1행 upsert.
+// fileName 은 결과 화면에서 매번 Drive 호출하지 않기 위한 캐시.
+export const selections = pgTable(
+  "selections",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    codeId: uuid("code_id")
+      .notNull()
+      .references(() => shareCodes.id, { onDelete: "cascade" }),
+    driveFileId: varchar("drive_file_id", { length: 255 }).notNull(),
+    fileName: varchar("file_name", { length: 512 }).notNull(),
+    liked: boolean("liked").notNull().default(false),
+    rating: integer("rating"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    uniqueIndex("selections_project_code_file_uniq").on(
+      t.projectId,
+      t.codeId,
+      t.driveFileId
+    ),
+    index("selections_project_file_idx").on(t.projectId, t.driveFileId),
+    check(
+      "selections_rating_range",
+      sql`${t.rating} IS NULL OR (${t.rating} >= 1 AND ${t.rating} <= 5)`
+    ),
+  ]
 );

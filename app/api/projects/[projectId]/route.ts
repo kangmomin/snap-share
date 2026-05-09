@@ -12,6 +12,7 @@ type RouteContext = {
 const UpdateProjectSchema = z.object({
   title: z.string().min(1).max(120).optional(),
   shareMode: z.enum(["token", "public"]).optional(),
+  purpose: z.enum(["download", "select"]).optional(),
 });
 
 export async function GET(_req: NextRequest, ctx: RouteContext) {

@@ -60,6 +60,7 @@ export interface CreateProjectInput {
   title: string;
   folderUrl: string;
   shareMode?: "token" | "public";
+  purpose?: "download" | "select";
 }
 
 /**
@@ -124,7 +125,13 @@ async function verifyDriveAccess(
 }
 
 export async function createProject(input: CreateProjectInput) {
-  const { userId, title, folderUrl, shareMode = "token" } = input;
+  const {
+    userId,
+    title,
+    folderUrl,
+    shareMode = "token",
+    purpose = "download",
+  } = input;
 
   const folderId = extractFolderId(folderUrl);
   if (!folderId) {
@@ -146,6 +153,7 @@ export async function createProject(input: CreateProjectInput) {
       title,
       folderId,
       shareMode,
+      purpose,
       slug,
     })
     .returning();
@@ -156,6 +164,7 @@ export async function createProject(input: CreateProjectInput) {
 export interface UpdateProjectInput {
   title?: string;
   shareMode?: "token" | "public";
+  purpose?: "download" | "select";
 }
 
 export async function updateProject(

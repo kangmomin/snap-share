@@ -1,7 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import type { DriveImage, ListImagesResult } from "@/lib/drive";
@@ -16,9 +21,21 @@ export interface GalleryViewProps {
   rawEndpointBase: string;
   /** TanStack Query 캐시 키 */
   queryKey: readonly unknown[];
+  /** 프로젝트 용도. 'select' 면 게스트는 별점/좋아요 UI 사용. 미지정 시 'download'. */
+  mode?: "download" | "select";
+  /** owner 인지 여부. select 모드여도 owner 는 일반 갤러리(다운로드 가능)로 본다. */
+  isOwner?: boolean;
+  /** select 모드 + 게스트 일 때 평가 GET/POST endpoint. 예: /api/s/abc/selections */
+  selectionsEndpoint?: string;
 }
 
 type ViewMode = "grid" | "reels";
+
+/** 게스트의 이미지별 평가 상태 — 클라이언트에서 즉시 반영 */
+export interface GuestSelection {
+  liked: boolean;
+  rating: number | null;
+}
 
 type DriveErrorCode =
   | "FORBIDDEN"
@@ -63,11 +80,125 @@ async function fetchImages(
   return res.json() as Promise<ListImagesResult>;
 }
 
-export function GalleryView({ listEndpoint, rawEndpointBase, queryKey }: GalleryViewProps) {
+export function GalleryView({
+  listEndpoint,
+  rawEndpointBase,
+  queryKey,
+  mode = "download",
+  isOwner = false,
+  selectionsEndpoint,
+}: GalleryViewProps) {
   const router = useRouter();
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [reelsIndex, setReelsIndex] = useState(0);
+
+  // 게스트 셀렉 모드 — owner 는 select 프로젝트라도 일반 갤러리 사용
+  const isSelectMode = mode === "select" && !isOwner;
+  const queryClient = useQueryClient();
+  const selectionsQueryKey = useMemo(
+    () => ["guest-selections", selectionsEndpoint] as const,
+    [selectionsEndpoint]
+  );
+
+  type SelectionsCache = {
+    selections: { driveFileId: string; liked: boolean; rating: number | null }[];
+  };
+
+  // 게스트 평가 초기 로드 (select 모드 + 엔드포인트 있을 때만)
+  const selectionsQuery = useQuery<SelectionsCache>({
+    queryKey: selectionsQueryKey,
+    queryFn: async () => {
+      if (!selectionsEndpoint) return { selections: [] };
+      const res = await fetch(selectionsEndpoint);
+      if (!res.ok) throw new Error("평가 정보를 불러오지 못했습니다");
+      return res.json() as Promise<SelectionsCache>;
+    },
+    enabled: isSelectMode && !!selectionsEndpoint,
+    staleTime: Infinity,
+  });
+
+  // React Query 캐시를 source-of-truth 로 하여 derived Map 을 만든다.
+  // 낙관적 업데이트는 setQueryData 로 캐시를 직접 갱신 → 자동으로 이 Map 이 갱신됨.
+  const guestSelections = useMemo(() => {
+    const map = new Map<string, GuestSelection>();
+    const data = selectionsQuery.data;
+    if (!data) return map;
+    for (const s of data.selections) {
+      map.set(s.driveFileId, { liked: s.liked, rating: s.rating });
+    }
+    return map;
+  }, [selectionsQuery.data]);
+
+  type SelectionMutationVars = {
+    image: DriveImage;
+    patch: Partial<GuestSelection>;
+  };
+
+  const selectionMutation = useMutation<
+    unknown,
+    Error,
+    SelectionMutationVars,
+    { previous: SelectionsCache | undefined }
+  >({
+    mutationFn: async ({ image, patch }) => {
+      if (!selectionsEndpoint) throw new Error("missing endpoint");
+      const current = queryClient.getQueryData<SelectionsCache>(
+        selectionsQueryKey
+      );
+      const existing = current?.selections.find(
+        (s) => s.driveFileId === image.id
+      );
+      const next: GuestSelection = {
+        liked: patch.liked ?? existing?.liked ?? false,
+        rating: patch.rating !== undefined ? patch.rating : existing?.rating ?? null,
+      };
+      const res = await fetch(selectionsEndpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          driveFileId: image.id,
+          fileName: image.name,
+          liked: next.liked,
+          rating: next.rating,
+        }),
+      });
+      if (!res.ok) throw new Error("저장 실패");
+    },
+    onMutate: async ({ image, patch }) => {
+      await queryClient.cancelQueries({ queryKey: selectionsQueryKey });
+      const previous = queryClient.getQueryData<SelectionsCache>(selectionsQueryKey);
+      queryClient.setQueryData<SelectionsCache>(selectionsQueryKey, (old) => {
+        const list = old?.selections ?? [];
+        const idx = list.findIndex((s) => s.driveFileId === image.id);
+        const prev = idx >= 0 ? list[idx] : { driveFileId: image.id, liked: false, rating: null };
+        const merged = {
+          driveFileId: image.id,
+          liked: patch.liked ?? prev.liked,
+          rating: patch.rating !== undefined ? patch.rating : prev.rating,
+        };
+        const nextList =
+          idx >= 0
+            ? list.map((s, i) => (i === idx ? merged : s))
+            : [...list, merged];
+        return { selections: nextList };
+      });
+      return { previous };
+    },
+    onError: (_err, _vars, ctx) => {
+      if (ctx?.previous) {
+        queryClient.setQueryData(selectionsQueryKey, ctx.previous);
+      }
+    },
+  });
+
+  const updateSelection = useCallback(
+    (image: DriveImage, patch: Partial<GuestSelection>) => {
+      if (!selectionsEndpoint) return;
+      selectionMutation.mutate({ image, patch });
+    },
+    [selectionsEndpoint, selectionMutation]
+  );
 
   const {
     data,
@@ -195,6 +326,8 @@ export function GalleryView({ listEndpoint, rawEndpointBase, queryKey }: Gallery
               setReelsIndex(index);
               setViewMode("reels");
             }}
+            selectMode={isSelectMode}
+            guestSelections={guestSelections}
           />
         ) : (
           <ReelsView
@@ -206,12 +339,15 @@ export function GalleryView({ listEndpoint, rawEndpointBase, queryKey }: Gallery
             hasNextPage={hasNextPage}
             isFetchingNextPage={isFetchingNextPage}
             onExitReels={() => setViewMode("grid")}
+            selectMode={isSelectMode}
+            guestSelections={guestSelections}
+            onUpdateSelection={updateSelection}
           />
         )}
       </div>
 
-      {/* 선택 바 */}
-      {selected.size > 0 && (
+      {/* 선택 바 — 셀렉 모드(게스트) 에서는 다운로드 불가 → 숨김 */}
+      {!isSelectMode && selected.size > 0 && (
         <SelectionBar
           selectedIds={[...selected]}
           totalCount={allImages.length}

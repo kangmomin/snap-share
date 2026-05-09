@@ -150,6 +150,7 @@ export async function verifyCode(slug: string, code: string): Promise<VerifyResu
         title: projects.title,
         folderId: projects.folderId,
         shareMode: projects.shareMode,
+        purpose: projects.purpose,
         slug: projects.slug,
         createdAt: projects.createdAt,
         updatedAt: projects.updatedAt,

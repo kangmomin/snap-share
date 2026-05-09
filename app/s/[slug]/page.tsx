@@ -47,6 +47,9 @@ export default async function SlugPage({ params, searchParams }: SlugPageProps) 
               listEndpoint={`/api/s/${slug}/files`}
               rawEndpointBase={`/api/s/${slug}/files`}
               queryKey={["slug-files", slug]}
+              mode={project.purpose}
+              isOwner={isOwner}
+              selectionsEndpoint={`/api/s/${slug}/selections`}
             />
           </div>
 

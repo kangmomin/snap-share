@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 const EFFECTIVE_DATE = "2026-05-08";
 const SERVICE_NAME = "snap-share";
 const OPERATOR = "snap-share 운영자";
-const CONTACT_EMAIL = "support@example.com";
+const CONTACT_EMAIL = "alex108902@naver.com";
 
 export default function PolicyPage() {
   return (

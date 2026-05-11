@@ -35,9 +35,9 @@ export function DownloadDialog({
   const [progress, setProgress] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [mode, setMode] = useState<DownloadMode>("zip");
-  // ZIP 진행 중 fetch 와 JSZip 작업을 중단하기 위한 컨트롤러
+  // 진행 중 fetch / JSZip 작업을 중단하기 위한 컨트롤러
   const abortRef = useRef<AbortController | null>(null);
-  // 개별 다운로드 모드는 AbortController 로 중단할 수 없는 동기 click 트리거이므로
+  // 개별 다운로드 iteration 사이의 setTimeout 대기 구간은 abort 만으로 깰 수 없어
   // 별도의 boolean ref 로 다음 iteration 진입 전 취소 여부를 확인한다.
   const cancelledRef = useRef<boolean>(false);
   // a11y: 다이얼로그 컨테이너 ref. 마운트 시 포커스 이동 + 포커스 트랩 기준점.
@@ -121,9 +121,12 @@ export function DownloadDialog({
   }, [selectedIds, rawEndpointBase]);
 
   /**
-   * 각 파일마다 동적 <a download> 를 생성/클릭해 순차 다운로드한다.
-   * 200ms 간격을 두는 이유: 한 번에 다수의 다운로드를 트리거하면
-   * 브라우저가 일부를 차단(특히 Chrome)하므로 약간의 간격이 필요하다.
+   * 각 파일을 fetch 로 받아 Blob URL 을 만들고 <a download> 로 트리거한다.
+   *
+   * raw URL 을 그대로 <a href> 에 박으면 응답이 attachment 가 아닐 경우(401/404 JSON,
+   * 서버측 외부 리다이렉트 등) 브라우저가 현재 페이지를 그 URL 로 navigate 시켜
+   * 사용자가 의도치 않게 타 도메인(Drive CDN 등) 으로 이동하는 사고가 난다.
+   * Blob URL 은 항상 same-origin 이고 navigate 가 일어나지 않으므로 안전하다.
    */
   const downloadIndividually = useCallback(async () => {
     setStatus("downloading");
@@ -131,23 +134,43 @@ export function DownloadDialog({
     setErrorMsg(null);
     cancelledRef.current = false;
 
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     try {
       for (let i = 0; i < selectedIds.length; i++) {
+        if (controller.signal.aborted) {
+          throw new DOMException("Aborted", "AbortError");
+        }
         const id = selectedIds[i];
+        const res = await fetch(`${rawEndpointBase}/${id}/raw`, {
+          signal: controller.signal,
+        });
+        if (!res.ok) throw new Error(`파일 다운로드 실패: ${id}`);
+
+        const blob = await res.blob();
+        const cd = res.headers.get("content-disposition") ?? "";
+        const nameMatch = cd.match(/filename\*=UTF-8''([^;]+)/);
+        const filename = nameMatch
+          ? decodeURIComponent(nameMatch[1])
+          : `image_${i + 1}.jpg`;
+
+        const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
-        a.href = `${rawEndpointBase}/${id}/raw`;
-        a.setAttribute("download", "");
+        a.href = url;
+        a.download = filename;
         // Safari 등 일부 브라우저는 DOM 에 부착되어 있어야 click 동작
         document.body.appendChild(a);
         a.click();
         a.remove();
+        URL.revokeObjectURL(url);
 
         setProgress(Math.round(((i + 1) / selectedIds.length) * 100));
 
         if (i < selectedIds.length - 1) {
+          // 다수 다운로드 연속 트리거 시 브라우저(특히 Chrome) 차단을 피하기 위해 약간의 간격을 둔다
           await new Promise((resolve) => setTimeout(resolve, 200));
-          // 대기 후 취소 여부 확인 → 다음 iteration 진입 전 중단
-          if (cancelledRef.current) {
+          if (cancelledRef.current || controller.signal.aborted) {
             setStatus("cancelled");
             return;
           }
@@ -157,8 +180,15 @@ export function DownloadDialog({
       setStatus("done");
       setProgress(100);
     } catch (err) {
-      setStatus("error");
-      setErrorMsg((err as Error).message);
+      const error = err as Error;
+      if (error.name === "AbortError" || controller.signal.aborted) {
+        setStatus("cancelled");
+      } else {
+        setStatus("error");
+        setErrorMsg(error.message);
+      }
+    } finally {
+      abortRef.current = null;
     }
   }, [selectedIds, rawEndpointBase]);
 
@@ -170,13 +200,9 @@ export function DownloadDialog({
   const handleCancel = useCallback(() => {
     // 진행 중이면 abort, 아니면 그냥 닫기
     if (abortRef.current) {
-      // ZIP 모드: AbortController 로 fetch/JSZip 중단
-      abortRef.current.abort();
-    } else if (status === "downloading") {
-      // 개별 다운로드 모드: 진행 중이지만 abortRef 가 없는 경우
-      // → cancelledRef 로 다음 iteration 진입을 막는다.
+      // fetch 를 즉시 중단. iteration 사이의 200ms 대기 구간에서도 break 하도록 cancelledRef 도 함께 set.
       cancelledRef.current = true;
-      setStatus("cancelled");
+      abortRef.current.abort();
     } else if (status !== "zipping") {
       onClose();
     }

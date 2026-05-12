@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getFileStream, nodeStreamToWeb } from "@/lib/drive";
-import { resolveDriveAuth, driveErrorResponse } from "@/lib/drive-auth";
+import { driveErrorResponse } from "@/lib/drive-auth";
 import { requireSlugAccess } from "@/lib/slug-auth";
+import { getOwnerAccessToken } from "@/lib/owner-token";
 
 export const runtime = "nodejs";
 
@@ -21,10 +22,12 @@ export async function GET(_req: NextRequest, ctx: RouteContext) {
   const { project } = guard;
 
   try {
-    const driveAuth = await resolveDriveAuth(project);
-    if (driveAuth instanceof NextResponse) return driveAuth;
+    // raw 스트리밍은 shareMode 와 무관하게 항상 owner accessToken 으로 받는다.
+    // API key + alt=media 는 Drive 가 googleusercontent.com 으로 302 redirect 하므로
+    // 클라이언트가 타 도메인으로 이동하는 사고가 난다.
+    const accessToken = await getOwnerAccessToken(project.userId);
 
-    const { stream, mimeType, name } = await getFileStream(driveAuth, fileId);
+    const { stream, mimeType, name } = await getFileStream({ accessToken }, fileId);
     const filename = encodeURIComponent(name);
 
     return new NextResponse(nodeStreamToWeb(stream), {

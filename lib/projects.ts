@@ -4,7 +4,6 @@ import { eq, and } from "drizzle-orm";
 import { extractFolderId } from "@/lib/folderId";
 import { generateUniqueId } from "@/lib/unique-id";
 import { listImages } from "@/lib/drive";
-import { getOwnerAccessToken, OwnerTokenRevokedError } from "@/lib/owner-token";
 import { mapDriveError } from "@/lib/drive-error";
 
 /**
@@ -58,69 +57,45 @@ export async function getProjectBySlug(slug: string) {
 export interface CreateProjectInput {
   userId: string;
   title: string;
-  /** Picker 가 반환한 folderId (우선). */
-  folderId?: string;
-  /** 레거시 호환: URL 입력 시 extractFolderId 로 파싱. */
-  folderUrl?: string;
-  shareMode?: "token" | "public";
+  /** Drive 폴더 URL (필수) — '링크가 있는 모든 사용자' 공유 폴더여야 한다. */
+  folderUrl: string;
+  /** 신규 프로젝트는 항상 'public'. 인터페이스 호환을 위해 옵션으로 둠. */
+  shareMode?: "public";
   purpose?: "download" | "select";
 }
 
 /**
- * INSERT 직전에 실제 Drive 접근 가능 여부를 확인한다.
- * 갤러리 진입 시점이 아닌 생성 시점에 권한/존재 에러를 사용자에게 노출하기 위함.
+ * 폴더가 GOOGLE_API_KEY 로 접근 가능한지(= '링크가 있는 모든 사용자' 공유)
+ * 사전 확인한다. 실패 시 ProjectValidationError 를 throw.
  *
- * 실패 시 ProjectValidationError 를 throw — 호출부에서 statusCode/userMessage 그대로 응답.
+ * 본 앱은 더 이상 사용자 OAuth Drive 토큰으로 폴더에 접근하지 않으며,
+ * 모든 프로젝트는 공개 폴더(public) 모드만 지원한다.
  */
-async function verifyDriveAccess(
-  shareMode: "token" | "public",
-  userId: string,
-  folderId: string
-): Promise<void> {
-  try {
-    if (shareMode === "public") {
-      const apiKey = process.env.GOOGLE_API_KEY;
-      if (!apiKey) {
-        throw new ProjectValidationError(
-          400,
-          "공개 모드는 현재 비활성화되어 있습니다. token 모드로 다시 시도해주세요."
-        );
-      }
-      await listImages({ apiKey }, folderId, 1);
-      return;
-    }
+async function verifyDriveAccess(folderId: string): Promise<void> {
+  const apiKey = process.env.GOOGLE_API_KEY;
+  if (!apiKey) {
+    throw new ProjectValidationError(
+      500,
+      "서버에 GOOGLE_API_KEY 가 설정되지 않았습니다. 관리자에게 문의해주세요."
+    );
+  }
 
-    // token 모드 — 소유자 access token 으로 조회
-    const accessToken = await getOwnerAccessToken(userId);
-    await listImages({ accessToken }, folderId, 1);
+  try {
+    await listImages({ apiKey }, folderId, 1);
   } catch (err) {
     if (err instanceof ProjectValidationError) throw err;
 
-    if (err instanceof OwnerTokenRevokedError) {
-      throw new ProjectValidationError(
-        401,
-        "Google 계정 인증이 만료되었습니다. 다시 로그인해주세요."
-      );
-    }
-
-    // GaxiosError → status code 매핑 후 사용자 메시지로 변환
     const { status } = mapDriveError(err);
-    if (status === 401) {
-      throw new ProjectValidationError(
-        401,
-        "Google 계정 인증이 만료되었습니다. 다시 로그인해주세요."
-      );
-    }
     if (status === 403) {
       throw new ProjectValidationError(
         403,
-        "이 폴더에 접근 권한이 없습니다. token 모드는 본인 드라이브의 폴더만, public 모드는 '링크가 있는 모든 사용자' 권한 폴더만 가능합니다."
+        "폴더에 접근할 수 없습니다. Drive 에서 폴더를 '링크가 있는 모든 사용자' 로 공유했는지 확인해주세요."
       );
     }
     if (status === 404) {
       throw new ProjectValidationError(
         404,
-        "폴더를 찾을 수 없습니다. URL을 다시 확인해주세요."
+        "폴더를 찾을 수 없습니다. URL 을 다시 확인해주세요."
       );
     }
     throw new ProjectValidationError(500, "Drive API 호출에 실패했습니다.");
@@ -128,26 +103,17 @@ async function verifyDriveAccess(
 }
 
 export async function createProject(input: CreateProjectInput) {
-  const {
-    userId,
-    title,
-    folderId: explicitFolderId,
-    folderUrl,
-    shareMode = "token",
-    purpose = "download",
-  } = input;
+  const { userId, title, folderUrl, purpose = "download" } = input;
 
-  // Picker 가 보낸 folderId 가 있으면 우선 사용, 없으면 URL 에서 파싱
-  const folderId = explicitFolderId ?? (folderUrl ? extractFolderId(folderUrl) : null);
+  const folderId = extractFolderId(folderUrl);
   if (!folderId) {
     throw new ProjectValidationError(
       400,
-      "Google Drive 폴더를 선택해 주세요."
+      "올바른 Google Drive 폴더 URL 을 입력해 주세요."
     );
   }
 
-  // INSERT 전 Drive 접근 사전 검증 — 잘못된 폴더로 프로젝트 row 가 만들어지는 것 방지
-  await verifyDriveAccess(shareMode, userId, folderId);
+  await verifyDriveAccess(folderId);
 
   const slug = await generateUniqueId(12, slugExists, "slug");
 
@@ -157,7 +123,7 @@ export async function createProject(input: CreateProjectInput) {
       userId,
       title,
       folderId,
-      shareMode,
+      shareMode: "public",
       purpose,
       slug,
     })
@@ -168,10 +134,10 @@ export async function createProject(input: CreateProjectInput) {
 
 export interface UpdateProjectInput {
   title?: string;
-  shareMode?: "token" | "public";
+  shareMode?: "public";
   purpose?: "download" | "select";
-  /** Picker 로 재선택한 folderId — drive.file scope 권한 복구용 */
-  folderId?: string;
+  /** 폴더 URL 재입력 — '링크가 있는 모든 사용자' 공유 폴더여야 한다. */
+  folderUrl?: string;
 }
 
 export async function updateProject(
@@ -182,12 +148,25 @@ export async function updateProject(
   const project = await getProject(projectId, ownerUserId);
   if (!project) return null;
 
+  const { folderUrl, ...rest } = input;
+  const patch: Record<string, unknown> = { ...rest, updatedAt: new Date() };
+
+  // 폴더 URL 이 새로 들어왔다면 파싱 + 접근성 검증 후 folderId 컬럼 업데이트
+  if (folderUrl !== undefined) {
+    const folderId = extractFolderId(folderUrl);
+    if (!folderId) {
+      throw new ProjectValidationError(
+        400,
+        "올바른 Google Drive 폴더 URL 을 입력해 주세요."
+      );
+    }
+    await verifyDriveAccess(folderId);
+    patch.folderId = folderId;
+  }
+
   const [updated] = await getDb()
     .update(projects)
-    .set({
-      ...input,
-      updatedAt: new Date(),
-    })
+    .set(patch)
     .where(
       and(eq(projects.id, projectId), eq(projects.userId, ownerUserId))
     )

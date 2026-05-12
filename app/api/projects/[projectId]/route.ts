@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getProject, updateProject, deleteProject } from "@/lib/projects";
+import {
+  getProject,
+  updateProject,
+  deleteProject,
+  ProjectValidationError,
+} from "@/lib/projects";
 import { requireSession } from "@/lib/route-auth";
 import { z } from "zod";
 
@@ -11,10 +16,11 @@ type RouteContext = {
 
 const UpdateProjectSchema = z.object({
   title: z.string().min(1).max(120).optional(),
-  shareMode: z.enum(["token", "public"]).optional(),
+  // 신규 모드는 public 만 허용 (레거시 token 모드 row 의 마이그레이션용)
+  shareMode: z.enum(["public"]).optional(),
   purpose: z.enum(["download", "select"]).optional(),
-  // drive.file scope 재선택: Picker 결과 folderId
-  folderId: z.string().min(10).max(120).optional(),
+  // 폴더 URL 재입력 (Drive 폴더 변경)
+  folderUrl: z.string().min(1).optional(),
 });
 
 export async function GET(_req: NextRequest, ctx: RouteContext) {
@@ -45,12 +51,22 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
     );
   }
 
-  const updated = await updateProject(projectId, guard.userId, parsed.data);
-  if (!updated) {
-    return NextResponse.json({ error: "Not Found" }, { status: 404 });
+  try {
+    const updated = await updateProject(projectId, guard.userId, parsed.data);
+    if (!updated) {
+      return NextResponse.json({ error: "Not Found" }, { status: 404 });
+    }
+    return NextResponse.json(updated);
+  } catch (err) {
+    if (err instanceof ProjectValidationError) {
+      return NextResponse.json(
+        { error: "VALIDATION", message: err.userMessage },
+        { status: err.statusCode }
+      );
+    }
+    console.error("[PATCH /api/projects/[id]] unexpected error:", err);
+    return NextResponse.json({ error: "Internal Error" }, { status: 500 });
   }
-
-  return NextResponse.json(updated);
 }
 
 export async function DELETE(_req: NextRequest, ctx: RouteContext) {

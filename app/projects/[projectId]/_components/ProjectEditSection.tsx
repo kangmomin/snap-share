@@ -3,12 +3,14 @@
 import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useModalA11y } from "@/lib/use-modal-a11y";
+import { DriveFolderPicker } from "@/components/DriveFolderPicker";
 
 interface Project {
   id: string;
   title: string;
   shareMode: "token" | "public";
   slug: string;
+  folderId: string;
 }
 
 interface ProjectEditSectionProps {
@@ -77,6 +79,8 @@ export function ProjectEditSection({ project }: ProjectEditSectionProps) {
   const router = useRouter();
   const [title, setTitle] = useState(project.title);
   const [shareMode, setShareMode] = useState<"token" | "public">(project.shareMode);
+  const [folderId, setFolderId] = useState(project.folderId);
+  const [folderName, setFolderName] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
@@ -87,6 +91,8 @@ export function ProjectEditSection({ project }: ProjectEditSectionProps) {
 
   const closeDeleteConfirm = useCallback(() => setShowDeleteConfirm(false), []);
 
+  const folderChanged = folderId !== project.folderId;
+
   async function handleSave() {
     setSaveError(null);
     setSaveSuccess(false);
@@ -96,7 +102,11 @@ export function ProjectEditSection({ project }: ProjectEditSectionProps) {
       const res = await fetch(`/api/projects/${project.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, shareMode }),
+        body: JSON.stringify({
+          title,
+          shareMode,
+          ...(folderChanged ? { folderId } : {}),
+        }),
       });
 
       if (!res.ok) {
@@ -154,6 +164,31 @@ export function ProjectEditSection({ project }: ProjectEditSectionProps) {
             maxLength={120}
             className="rounded-lg border border-zinc-300 px-4 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
           />
+        </div>
+
+        {/* Drive 폴더 (Picker 재선택) */}
+        <div className="flex flex-col gap-1.5">
+          <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+            Drive 폴더
+          </span>
+          <p className="font-mono text-xs text-zinc-500 dark:text-zinc-400 truncate">
+            {folderName ?? folderId}
+          </p>
+          <DriveFolderPicker
+            buttonLabel="Drive 폴더 변경"
+            onPicked={({ folderId: id, folderName: name }) => {
+              setFolderId(id);
+              setFolderName(name);
+            }}
+          />
+          {folderChanged && (
+            <p className="text-xs text-amber-600 dark:text-amber-400">
+              저장 시 폴더가 변경됩니다. 새 폴더의 이미지가 갤러리에 노출됩니다.
+            </p>
+          )}
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            drive.file scope 로 변경된 후, 권한이 없는 기존 폴더는 여기에서 재선택해 복구하세요.
+          </p>
         </div>
 
         {/* 공유 모드 */}

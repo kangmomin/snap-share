@@ -2,11 +2,13 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { DriveFolderPicker } from "@/components/DriveFolderPicker";
 
 export function NewProjectForm() {
   const router = useRouter();
   const [title, setTitle] = useState("");
-  const [folderUrl, setFolderUrl] = useState("");
+  const [folderId, setFolderId] = useState("");
+  const [folderName, setFolderName] = useState("");
   const [shareMode, setShareMode] = useState<"token" | "public">("token");
   const [purpose, setPurpose] = useState<"download" | "select">("download");
   const [error, setError] = useState<string | null>(null);
@@ -19,13 +21,19 @@ export function NewProjectForm() {
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
+
+    if (!folderId) {
+      setError("Drive 폴더를 선택해 주세요.");
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
       const res = await fetch("/api/projects", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, folderUrl, shareMode, purpose }),
+        body: JSON.stringify({ title, folderId, shareMode, purpose }),
       });
 
       if (!res.ok) {
@@ -66,20 +74,29 @@ export function NewProjectForm() {
         />
       </div>
 
-      {/* 폴더 URL */}
+      {/* Drive 폴더 선택 (Google Picker) */}
       <div className="flex flex-col gap-1.5">
-        <label htmlFor="folderUrl" className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
-          Google Drive 폴더 URL <span aria-hidden="true" className="text-red-500">*</span>
-        </label>
-        <input
-          id="folderUrl"
-          type="text"
-          value={folderUrl}
-          onChange={(e) => setFolderUrl(e.target.value)}
-          placeholder="https://drive.google.com/drive/folders/..."
-          required
-          className="rounded-lg border border-zinc-300 px-4 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+        <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+          Google Drive 폴더 <span aria-hidden="true" className="text-red-500">*</span>
+        </span>
+        <DriveFolderPicker
+          buttonLabel={folderId ? "다른 폴더 선택" : "Drive 폴더 선택"}
+          onPicked={({ folderId: id, folderName: name }) => {
+            setFolderId(id);
+            setFolderName(name);
+          }}
         />
+        {folderId && (
+          <p className="text-sm text-zinc-700 dark:text-zinc-300">
+            선택됨: <span className="font-medium">{folderName}</span>
+            <span className="ml-2 font-mono text-xs text-zinc-400">
+              ({folderId.slice(0, 12)}…)
+            </span>
+          </p>
+        )}
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+          Google Picker 에서 명시적으로 선택한 폴더에만 접근합니다(<code>drive.file</code> scope).
+        </p>
       </div>
 
       {/* 용도 */}

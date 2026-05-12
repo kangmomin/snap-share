@@ -27,18 +27,11 @@ function buildNextAuth() {
       Google({
         clientId: process.env.GOOGLE_CLIENT_ID ?? "",
         clientSecret: process.env.GOOGLE_CLIENT_SECRET ?? "",
+        // OAuth 는 소유자 식별/세션 용도. Drive 데이터는 사용자가 '링크가 있는
+        // 모든 사용자' 로 공유한 폴더를 GOOGLE_API_KEY 로만 읽는다.
         authorization: {
           params: {
-            // refresh_token 을 항상 발급받기 위해 consent 강제
-            prompt: "consent",
-            access_type: "offline",
-            response_type: "code",
-            scope: [
-              "openid",
-              "email",
-              "profile",
-              "https://www.googleapis.com/auth/drive.file",
-            ].join(" "),
+            scope: ["openid", "email", "profile"].join(" "),
           },
         },
       }),

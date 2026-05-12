@@ -41,7 +41,7 @@ Google Drive 폴더 링크를 입력받아 이미지를 미리보기/선택/일�
 ## 핵심 결정사항
 
 - **Next.js 16.2.6** App Router (스캐폴드 기준 최신). `AGENTS.md` 의 *"This is NOT the Next.js you know"* 경고 — API 변경 가능성 있으므로 핵심 API(`route handler`, `cookies`, `headers`, route param 처리 등) 사용 시 `node_modules/next/dist/docs/` 또는 공식 문서 확인 필수.
-- **Auth.js v5 (next-auth@beta)** + Google provider. Scope: `https://www.googleapis.com/auth/drive.file` (Google Picker 로 선택한 파일/폴더에만 접근). JWT 세션에 access/refresh token 저장, 만료 시 자동 갱신.
+- **Auth.js v5 (next-auth@beta)** + Google provider. Scope: `openid email profile` 만 사용 (Drive scope 없음 — 사용자 식별 전용). 모든 Drive 접근은 `GOOGLE_API_KEY` 로 '링크가 있는 모든 사용자' 공유 폴더에만 한정.
 - **googleapis** (Drive API v3): 폴더 직속 `image/*` 파일만 조회. `thumbnailLink` 의 `=s220` 부분을 그리드용 `=s400`, 릴스용 `=s2000` 으로 치환.
 - **다운로드 전략**: 클라이언트 사이드 JSZip + 서버 프록시 `/api/files/[id]/raw`. Vercel Hobby 함수 timeout(10s) 회피 + 진행률 UX.
 - **두 가지 선택 모드**: 그리드 (클릭 + 드래그 박스), 릴스 (풀스크린 위↑스와이프 + 하트 탭).

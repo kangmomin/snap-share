@@ -71,12 +71,12 @@ export default async function HomePage() {
             <Step
               n={1}
               title="Google 로그인"
-              body="Google 계정으로 로그인하고 좁은 범위의 Drive 접근 권한(drive.file)을 부여하세요. 선택한 폴더만 접근합니다."
+              body="Google 계정으로 로그인합니다. 본 서비스는 Drive 데이터 접근 권한을 요구하지 않습니다 (이메일/프로필만)."
             />
             <Step
               n={2}
-              title="프로젝트 등록"
-              body="Google Picker 로 공유하려는 Drive 폴더를 직접 선택해 프로젝트로 만드세요."
+              title="폴더 링크 공유"
+              body="Drive 폴더를 '링크가 있는 모든 사용자' 로 공유한 뒤 URL 을 등록해 프로젝트로 만드세요."
             />
             <Step
               n={3}
@@ -93,15 +93,11 @@ export default async function HomePage() {
           Drive 데이터는 매개 외 용도로 쓰이지 않습니다
         </h2>
         <p className="mt-4 leading-relaxed text-zinc-600 dark:text-zinc-400">
-          snap-share 는 Google API Services User Data Policy 의{" "}
-          <strong>Limited Use</strong> 요건을 따릅니다.{" "}
-          <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-sm dark:bg-zinc-800">
-            drive.file
-          </code>{" "}
-          범위로 사용자가 Google Picker 에서 명시적으로 선택한 폴더에만
-          접근하며, 다운로드 매개 외의 용도(광고·AI 학습·제3자 양도)로
-          사용하지 않습니다. Google 계정에서 권한은 언제든 철회할 수
-          있습니다.
+          snap-share 는 사용자의 Google Drive 데이터에 직접 접근하지
+          않습니다. 사용자가 <strong>&lsquo;링크가 있는 모든 사용자&rsquo;</strong> 로
+          공유한 폴더만 공개 Drive API 를 통해 읽으며, 다운로드 매개 외의
+          용도(광고·AI 학습·제3자 양도)로 사용하지 않습니다. 폴더 공유는
+          Drive 설정에서 언제든 해제할 수 있습니다.
         </p>
         <p className="mt-5">
           <Link

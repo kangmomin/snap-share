@@ -74,7 +74,7 @@ export default function PolicyPage() {
               <strong>Google 계정 식별 정보</strong>: Google OAuth 로그인 시 사용자의 이메일 주소, 이름, 프로필 이미지 URL, Google 사용자 ID
             </li>
             <li>
-              <strong>Google Drive 접근 토큰</strong>: 사용자가 명시적으로 동의한 <code>drive.file</code> 권한 범위의 access token / refresh token (Google Picker 로 선택한 파일/폴더에만 접근)
+              <strong>Google OAuth 토큰</strong>: 사용자 식별(<code>openid</code>, <code>email</code>, <code>profile</code>) 용도로만 사용되며 Drive 접근 권한은 요청하지 않습니다.
             </li>
             <li>
               <strong>서비스 이용 정보</strong>: 사용자가 등록한 프로젝트(제목, Drive 폴더 ID, 공유 모드), 발급한 공유 코드(코드 값, 메모, 만료일)
@@ -108,7 +108,7 @@ export default function PolicyPage() {
           </p>
           <ul className="mt-2 list-disc space-y-1 pl-6 leading-relaxed">
             <li>
-              <code>drive.file</code> 권한으로 접근한 사용자 Drive 데이터는 Google Picker 에서 사용자가 직접 선택한 폴더의 이미지 메타데이터 조회 및 다운로드 매개 외의 용도로 사용하지 않습니다.
+서비스는 사용자의 Drive 데이터에 OAuth 권한으로 접근하지 않습니다. 사용자가 &lsquo;링크가 있는 모든 사용자&rsquo; 로 공유한 폴더에 한해 공개 Drive API 로 이미지 메타데이터를 조회·매개하며, 그 외 용도로는 사용하지 않습니다.
             </li>
             <li>
               Drive 데이터는 사용자 브라우저로 직접 또는 서버를 통한 단기 프록시 형태로 전달되며, 운영자가 별도로 저장하거나 분석하지 않습니다.

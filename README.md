@@ -5,7 +5,8 @@ Google Drive 폴더를 프로젝트로 묶어 공유 코드로 배포하는 Next
 
 ## 기능
 
-- **Google OAuth 로그인** — Drive `drive.file` 권한 (Google Picker 로 선택한 폴더에만 접근)
+- **Google OAuth 로그인** — 사용자 식별 전용(openid/email/profile, Drive scope 요청 없음)
+- **공개 폴더 모드** — Drive 폴더를 &lsquo;링크가 있는 모든 사용자&rsquo; 로 공유 후 URL 등록 → API key 로만 접근
 - **프로젝트 CRUD** — 폴더 URL + 공유 모드 설정
 - **공유 코드 관리** — 메모/만료일 있는 코드 N개 발급, revoke 지원
 - **그리드 뷰** — 썸네일 그리드, 클릭 선택 + 드래그 박스 다중 선택
@@ -30,8 +31,7 @@ npm install
 2. **APIs & Services → Library** 에서 **Google Drive API** 활성화
 3. **APIs & Services → OAuth consent screen** 설정
    - User Type: External (테스트 계정 추가 필요)
-   - Scopes: `email`, `profile`, `https://www.googleapis.com/auth/drive.file`
-   - Google Picker API 도 활성화: `APIs & Services → Library → Google Picker API`
+   - Scopes: `openid`, `email`, `profile` (Drive scope 불필요)
 4. **APIs & Services → Credentials** 에서 OAuth 2.0 Client ID 생성
    - Application type: Web application
    - Authorized redirect URIs:
@@ -58,12 +58,7 @@ NEXTAUTH_SECRET=random-secret-string  # openssl rand -base64 32
 NEXTAUTH_URL=http://localhost:3000
 DATABASE_URL=postgres://user:pass@host/dbname
 
-# Google Drive Picker (필수 — 폴더 선택 UI 동작 시 사용)
-NEXT_PUBLIC_GOOGLE_CLIENT_ID=your-client-id   # GOOGLE_CLIENT_ID 와 동일 값
-NEXT_PUBLIC_GOOGLE_API_KEY=your-api-key       # Picker developerKey
-NEXT_PUBLIC_GOOGLE_PROJECT_NUMBER=000000000   # Cloud Console 프로젝트 번호 (appId)
-
-# optional: 공개 폴더(shareMode='public') 모드 사용 시
+# 필수 — '링크가 있는 모든 사용자' 공유 폴더 접근용 Drive API key
 GOOGLE_API_KEY=your-api-key
 ```
 

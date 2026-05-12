@@ -7,9 +7,14 @@ export const runtime = "nodejs";
 
 const CreateProjectSchema = z.object({
   title: z.string().min(1).max(120),
-  folderUrl: z.string().min(1),
+  // Picker 도입 후 folderId 가 1차 입력. 레거시 호환을 위해 folderUrl 도 허용한다.
+  folderId: z.string().min(10).max(120).optional(),
+  folderUrl: z.string().min(1).optional(),
   shareMode: z.enum(["token", "public"]).optional(),
   purpose: z.enum(["download", "select"]).optional(),
+}).refine((d) => d.folderId || d.folderUrl, {
+  message: "folderId 또는 folderUrl 중 하나는 필수입니다.",
+  path: ["folderId"],
 });
 
 export async function GET() {

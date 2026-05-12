@@ -58,7 +58,10 @@ export async function getProjectBySlug(slug: string) {
 export interface CreateProjectInput {
   userId: string;
   title: string;
-  folderUrl: string;
+  /** Picker 가 반환한 folderId (우선). */
+  folderId?: string;
+  /** 레거시 호환: URL 입력 시 extractFolderId 로 파싱. */
+  folderUrl?: string;
   shareMode?: "token" | "public";
   purpose?: "download" | "select";
 }
@@ -128,16 +131,18 @@ export async function createProject(input: CreateProjectInput) {
   const {
     userId,
     title,
+    folderId: explicitFolderId,
     folderUrl,
     shareMode = "token",
     purpose = "download",
   } = input;
 
-  const folderId = extractFolderId(folderUrl);
+  // Picker 가 보낸 folderId 가 있으면 우선 사용, 없으면 URL 에서 파싱
+  const folderId = explicitFolderId ?? (folderUrl ? extractFolderId(folderUrl) : null);
   if (!folderId) {
     throw new ProjectValidationError(
       400,
-      "올바른 Google Drive 폴더 URL 또는 ID를 입력해 주세요."
+      "Google Drive 폴더를 선택해 주세요."
     );
   }
 
@@ -165,6 +170,8 @@ export interface UpdateProjectInput {
   title?: string;
   shareMode?: "token" | "public";
   purpose?: "download" | "select";
+  /** Picker 로 재선택한 folderId — drive.file scope 권한 복구용 */
+  folderId?: string;
 }
 
 export async function updateProject(

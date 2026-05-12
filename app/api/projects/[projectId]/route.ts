@@ -13,6 +13,8 @@ const UpdateProjectSchema = z.object({
   title: z.string().min(1).max(120).optional(),
   shareMode: z.enum(["token", "public"]).optional(),
   purpose: z.enum(["download", "select"]).optional(),
+  // drive.file scope 재선택: Picker 결과 folderId
+  folderId: z.string().min(10).max(120).optional(),
 });
 
 export async function GET(_req: NextRequest, ctx: RouteContext) {

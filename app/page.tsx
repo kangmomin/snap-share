@@ -71,12 +71,12 @@ export default async function HomePage() {
             <Step
               n={1}
               title="Google 로그인"
-              body="Google 계정으로 로그인하고 본인의 Drive 읽기 권한(drive.readonly) 을 부여하세요."
+              body="Google 계정으로 로그인하고 좁은 범위의 Drive 접근 권한(drive.file)을 부여하세요. 선택한 폴더만 접근합니다."
             />
             <Step
               n={2}
               title="프로젝트 등록"
-              body="공유하려는 Drive 폴더 ID 를 등록해 프로젝트로 만드세요."
+              body="Google Picker 로 공유하려는 Drive 폴더를 직접 선택해 프로젝트로 만드세요."
             />
             <Step
               n={3}
@@ -96,10 +96,11 @@ export default async function HomePage() {
           snap-share 는 Google API Services User Data Policy 의{" "}
           <strong>Limited Use</strong> 요건을 따릅니다.{" "}
           <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-sm dark:bg-zinc-800">
-            drive.readonly
+            drive.file
           </code>{" "}
-          범위로만 접근하며, 다운로드 매개 외의 용도(광고·AI 학습·제3자
-          양도)로 사용하지 않습니다. Google 계정에서 권한은 언제든 철회할 수
+          범위로 사용자가 Google Picker 에서 명시적으로 선택한 폴더에만
+          접근하며, 다운로드 매개 외의 용도(광고·AI 학습·제3자 양도)로
+          사용하지 않습니다. Google 계정에서 권한은 언제든 철회할 수
           있습니다.
         </p>
         <p className="mt-5">

@@ -2,43 +2,30 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { DriveFolderPicker } from "@/components/DriveFolderPicker";
 
 export function NewProjectForm() {
   const router = useRouter();
   const [title, setTitle] = useState("");
-  const [folderId, setFolderId] = useState("");
-  const [folderName, setFolderName] = useState("");
-  const [shareMode, setShareMode] = useState<"token" | "public">("token");
+  const [folderUrl, setFolderUrl] = useState("");
   const [purpose, setPurpose] = useState<"download" | "select">("download");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const hasApiKey = !!process.env.NEXT_PUBLIC_HAS_GOOGLE_API_KEY;
-  // [Assumption] GOOGLE_API_KEY 존재 여부는 빌드 시 알 수 없으므로 public 모드 라디오는 항상 활성화.
-  // 서버에서 GOOGLE_API_KEY 미설정 시 createProject API 가 400 에러로 응답한다.
-
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
-
-    if (!folderId) {
-      setError("Drive 폴더를 선택해 주세요.");
-      return;
-    }
-
     setIsSubmitting(true);
 
     try {
       const res = await fetch("/api/projects", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, folderId, shareMode, purpose }),
+        // shareMode 는 항상 public — '링크가 있는 모든 사용자' 공유 폴더 + API key 흐름
+        body: JSON.stringify({ title, folderUrl, shareMode: "public", purpose }),
       });
 
       if (!res.ok) {
         // 서버는 VALIDATION 에러 시 { error: 'VALIDATION', message } 형태로 응답한다.
-        // message 가 있으면 우선 노출, 없으면 error code, 둘 다 없으면 fallback.
         const body = (await res.json().catch(() => ({}))) as {
           error?: string;
           message?: string;
@@ -57,6 +44,26 @@ export function NewProjectForm() {
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+      {/* 링크 공유 가이드 */}
+      <aside className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900 dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-blue-100">
+        <h2 className="mb-2 font-semibold">
+          시작 전에 — Drive 폴더를 &lsquo;링크가 있는 모든 사용자&rsquo;로 공유하세요
+        </h2>
+        <ol className="ml-4 list-decimal space-y-1 text-blue-800 dark:text-blue-200">
+          <li>Google Drive 에서 공유할 폴더를 우클릭하고 <strong>공유</strong> 를 선택합니다.</li>
+          <li>
+            <strong>일반 액세스</strong> 항목을 <strong>&lsquo;링크가 있는 모든 사용자&rsquo;</strong>
+            로 변경합니다 (역할은 &lsquo;뷰어&rsquo; 권장).
+          </li>
+          <li>
+            <strong>링크 복사</strong> 버튼을 누른 뒤, 아래 입력란에 붙여넣습니다.
+          </li>
+        </ol>
+        <p className="mt-2 text-xs text-blue-700 dark:text-blue-300">
+          비공개 폴더는 지원되지 않습니다. 공유 설정이 잘못된 경우 프로젝트 생성 시 오류가 표시됩니다.
+        </p>
+      </aside>
+
       {/* 제목 */}
       <div className="flex flex-col gap-1.5">
         <label htmlFor="title" className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
@@ -74,28 +81,22 @@ export function NewProjectForm() {
         />
       </div>
 
-      {/* Drive 폴더 선택 (Google Picker) */}
+      {/* 폴더 URL */}
       <div className="flex flex-col gap-1.5">
-        <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
-          Google Drive 폴더 <span aria-hidden="true" className="text-red-500">*</span>
-        </span>
-        <DriveFolderPicker
-          buttonLabel={folderId ? "다른 폴더 선택" : "Drive 폴더 선택"}
-          onPicked={({ folderId: id, folderName: name }) => {
-            setFolderId(id);
-            setFolderName(name);
-          }}
+        <label htmlFor="folderUrl" className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+          Google Drive 폴더 URL <span aria-hidden="true" className="text-red-500">*</span>
+        </label>
+        <input
+          id="folderUrl"
+          type="text"
+          value={folderUrl}
+          onChange={(e) => setFolderUrl(e.target.value)}
+          placeholder="https://drive.google.com/drive/folders/..."
+          required
+          className="rounded-lg border border-zinc-300 px-4 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
         />
-        {folderId && (
-          <p className="text-sm text-zinc-700 dark:text-zinc-300">
-            선택됨: <span className="font-medium">{folderName}</span>
-            <span className="ml-2 font-mono text-xs text-zinc-400">
-              ({folderId.slice(0, 12)}…)
-            </span>
-          </p>
-        )}
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
-          Google Picker 에서 명시적으로 선택한 폴더에만 접근합니다(<code>drive.file</code> scope).
+          위 안내처럼 &lsquo;링크가 있는 모든 사용자&rsquo; 로 공유된 폴더의 URL 만 작동합니다.
         </p>
       </div>
 
@@ -133,50 +134,6 @@ export function NewProjectForm() {
             <span className="font-medium text-zinc-900 dark:text-zinc-50">셀렉용</span>
             <span className="block text-xs text-zinc-500">
               게스트가 좋아요(♡)와 별점(★ 1–5)을 매깁니다. 결과는 관리자만 확인할 수 있고 다운로드는 비활성화됩니다.
-            </span>
-          </span>
-        </label>
-      </fieldset>
-
-      {/* 공유 모드 */}
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 text-sm font-medium text-zinc-700 dark:text-zinc-300">
-          공유 모드
-        </legend>
-        <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-zinc-200 p-3 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800">
-          <input
-            type="radio"
-            name="shareMode"
-            value="token"
-            checked={shareMode === "token"}
-            onChange={() => setShareMode("token")}
-            className="mt-0.5"
-          />
-          <span className="text-sm">
-            <span className="font-medium text-zinc-900 dark:text-zinc-50">내 토큰으로 공유</span>
-            <span className="block text-xs text-zinc-500">
-              내 Google 계정 권한으로 이미지를 제공합니다. 비공개 폴더도 공유 가능.
-            </span>
-          </span>
-        </label>
-        <label className={`flex items-start gap-3 rounded-lg border border-zinc-200 p-3 ${
-          hasApiKey
-            ? "cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-800"
-            : "opacity-50 cursor-not-allowed"
-        } dark:border-zinc-700`}>
-          <input
-            type="radio"
-            name="shareMode"
-            value="public"
-            checked={shareMode === "public"}
-            onChange={() => setShareMode("public")}
-            disabled={!hasApiKey}
-            className="mt-0.5"
-          />
-          <span className="text-sm">
-            <span className="font-medium text-zinc-900 dark:text-zinc-50">공개 폴더</span>
-            <span className="block text-xs text-zinc-500">
-              Drive 링크 공유 폴더 + API key 로 접근합니다. GOOGLE_API_KEY 설정 필요.
             </span>
           </span>
         </label>

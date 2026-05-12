@@ -3,7 +3,6 @@
 import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useModalA11y } from "@/lib/use-modal-a11y";
-import { DriveFolderPicker } from "@/components/DriveFolderPicker";
 
 interface Project {
   id: string;
@@ -78,9 +77,7 @@ function DeleteConfirmDialog({
 export function ProjectEditSection({ project }: ProjectEditSectionProps) {
   const router = useRouter();
   const [title, setTitle] = useState(project.title);
-  const [shareMode, setShareMode] = useState<"token" | "public">(project.shareMode);
-  const [folderId, setFolderId] = useState(project.folderId);
-  const [folderName, setFolderName] = useState<string | null>(null);
+  const [folderUrl, setFolderUrl] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
@@ -91,7 +88,9 @@ export function ProjectEditSection({ project }: ProjectEditSectionProps) {
 
   const closeDeleteConfirm = useCallback(() => setShowDeleteConfirm(false), []);
 
-  const folderChanged = folderId !== project.folderId;
+  // 'token' 모드는 더 이상 지원되지 않음. 기존 row 가 있으면 사용자에게 안내
+  // 후 새 URL 입력으로 'public' 모드로 마이그레이션할 수 있도록 한다.
+  const isLegacyTokenMode = project.shareMode === "token";
 
   async function handleSave() {
     setSaveError(null);
@@ -99,22 +98,30 @@ export function ProjectEditSection({ project }: ProjectEditSectionProps) {
     setIsSaving(true);
 
     try {
+      const body: Record<string, unknown> = { title };
+      // 폴더 URL 을 새로 입력한 경우에만 변경 (빈 값이면 기존 folderId 유지)
+      if (folderUrl.trim()) {
+        body.folderUrl = folderUrl.trim();
+        // 레거시 token 모드 row 라면 동시에 public 으로 마이그레이션
+        if (isLegacyTokenMode) body.shareMode = "public";
+      }
+
       const res = await fetch(`/api/projects/${project.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title,
-          shareMode,
-          ...(folderChanged ? { folderId } : {}),
-        }),
+        body: JSON.stringify(body),
       });
 
       if (!res.ok) {
-        const body = (await res.json()) as { error?: string };
-        throw new Error(body.error ?? "저장 실패");
+        const data = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          message?: string;
+        };
+        throw new Error(data.message ?? data.error ?? "저장 실패");
       }
 
       setSaveSuccess(true);
+      setFolderUrl("");
       router.refresh();
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : "오류 발생");
@@ -150,6 +157,17 @@ export function ProjectEditSection({ project }: ProjectEditSectionProps) {
         </button>
       </div>
 
+      {isLegacyTokenMode && (
+        <div
+          role="alert"
+          className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-100"
+        >
+          이 프로젝트는 더 이상 지원되지 않는 &lsquo;내 토큰&rsquo; 모드입니다. 폴더를{" "}
+          <strong>&lsquo;링크가 있는 모든 사용자&rsquo;</strong> 로 공유한 뒤
+          아래에 새 폴더 URL 을 입력하고 저장하면 공개 폴더 모드로 전환됩니다.
+        </div>
+      )}
+
       <div className="flex flex-col gap-4">
         {/* 제목 */}
         <div className="flex flex-col gap-1.5">
@@ -166,53 +184,26 @@ export function ProjectEditSection({ project }: ProjectEditSectionProps) {
           />
         </div>
 
-        {/* Drive 폴더 (Picker 재선택) */}
+        {/* Drive 폴더 — URL 재입력으로 변경 */}
         <div className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
-            Drive 폴더
-          </span>
+          <label htmlFor="edit-folder-url" className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+            Drive 폴더 URL <span className="font-normal text-zinc-500">(변경 시에만 입력)</span>
+          </label>
           <p className="font-mono text-xs text-zinc-500 dark:text-zinc-400 truncate">
-            {folderName ?? folderId}
+            현재: {project.folderId}
           </p>
-          <DriveFolderPicker
-            buttonLabel="Drive 폴더 변경"
-            onPicked={({ folderId: id, folderName: name }) => {
-              setFolderId(id);
-              setFolderName(name);
-            }}
+          <input
+            id="edit-folder-url"
+            type="text"
+            value={folderUrl}
+            onChange={(e) => setFolderUrl(e.target.value)}
+            placeholder="https://drive.google.com/drive/folders/..."
+            className="rounded-lg border border-zinc-300 px-4 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
           />
-          {folderChanged && (
-            <p className="text-xs text-amber-600 dark:text-amber-400">
-              저장 시 폴더가 변경됩니다. 새 폴더의 이미지가 갤러리에 노출됩니다.
-            </p>
-          )}
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            drive.file scope 로 변경된 후, 권한이 없는 기존 폴더는 여기에서 재선택해 복구하세요.
+            폴더는 반드시 &lsquo;링크가 있는 모든 사용자&rsquo; 로 공유되어 있어야 합니다.
           </p>
         </div>
-
-        {/* 공유 모드 */}
-        <fieldset className="flex flex-col gap-1.5">
-          <legend className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
-            공유 모드
-          </legend>
-          <div className="flex gap-3">
-            {(["token", "public"] as const).map((mode) => (
-              <label key={mode} className="flex cursor-pointer items-center gap-2">
-                <input
-                  type="radio"
-                  name="editShareMode"
-                  value={mode}
-                  checked={shareMode === mode}
-                  onChange={() => setShareMode(mode)}
-                />
-                <span className="text-sm text-zinc-700 dark:text-zinc-300">
-                  {mode === "token" ? "내 토큰" : "공개 폴더"}
-                </span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
 
         {saveError && (
           <p role="alert" className="text-sm text-red-500">{saveError}</p>

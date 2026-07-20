@@ -2,15 +2,10 @@
 
 import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { useModalA11y } from "@/lib/use-modal-a11y";
-
-interface Project {
-  id: string;
-  title: string;
-  shareMode: "token" | "public";
-  slug: string;
-  folderId: string;
-}
+import { apiFetch } from "@/lib/api/client";
+import type { Project } from "@/types/api";
 
 interface ProjectEditSectionProps {
   project: Project;
@@ -76,8 +71,10 @@ function DeleteConfirmDialog({
 
 export function ProjectEditSection({ project }: ProjectEditSectionProps) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [title, setTitle] = useState(project.title);
   const [folderUrl, setFolderUrl] = useState("");
+  const [purpose, setPurpose] = useState(project.purpose);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
@@ -105,24 +102,21 @@ export function ProjectEditSection({ project }: ProjectEditSectionProps) {
         // 레거시 token 모드 row 라면 동시에 public 으로 마이그레이션
         if (isLegacyTokenMode) body.shareMode = "public";
       }
+      // 용도를 변경한 경우에만 포함
+      if (purpose !== project.purpose) body.purpose = purpose;
 
-      const res = await fetch(`/api/projects/${project.id}`, {
+      await apiFetch(`/api/projects/${project.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
 
-      if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as {
-          error?: string;
-          message?: string;
-        };
-        throw new Error(data.message ?? data.error ?? "저장 실패");
-      }
-
       setSaveSuccess(true);
       setFolderUrl("");
-      router.refresh();
+      // 폴더 변경 시 갤러리 미리보기, 제목 변경 시 대시보드 목록까지 함께 갱신
+      void queryClient.invalidateQueries({ queryKey: ["project", project.id] });
+      void queryClient.invalidateQueries({ queryKey: ["project-files", project.id] });
+      void queryClient.invalidateQueries({ queryKey: ["projects"] });
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : "오류 발생");
     } finally {
@@ -133,12 +127,13 @@ export function ProjectEditSection({ project }: ProjectEditSectionProps) {
   async function handleDelete() {
     setIsDeleting(true);
     try {
-      const res = await fetch(`/api/projects/${project.id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("삭제 실패");
+      await apiFetch(`/api/projects/${project.id}`, { method: "DELETE" });
+      // 대시보드 목록이 5분 staleTime 캐시라 무효화 없이는 삭제된 항목이 남는다
+      void queryClient.invalidateQueries({ queryKey: ["projects"] });
       router.push("/dashboard");
-    } catch (err) {
+    } catch {
       setIsDeleting(false);
-      setSaveError(err instanceof Error ? err.message : "삭제 오류");
+      setSaveError("삭제 실패");
       setShowDeleteConfirm(false);
     }
   }
@@ -204,6 +199,45 @@ export function ProjectEditSection({ project }: ProjectEditSectionProps) {
             폴더는 반드시 &lsquo;링크가 있는 모든 사용자&rsquo; 로 공유되어 있어야 합니다.
           </p>
         </div>
+
+        {/* 용도 */}
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-1 text-sm font-medium text-zinc-700 dark:text-zinc-300">
+            용도
+          </legend>
+          <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-zinc-200 p-3 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800">
+            <input
+              type="radio"
+              name="edit-purpose"
+              value="download"
+              checked={purpose === "download"}
+              onChange={() => setPurpose("download")}
+              className="mt-0.5"
+            />
+            <span className="text-sm">
+              <span className="font-medium text-zinc-900 dark:text-zinc-50">다운로드용</span>
+              <span className="block text-xs text-zinc-500">
+                일반 갤러리. 게스트가 이미지를 선택해 다운로드할 수 있습니다.
+              </span>
+            </span>
+          </label>
+          <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-zinc-200 p-3 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800">
+            <input
+              type="radio"
+              name="edit-purpose"
+              value="select"
+              checked={purpose === "select"}
+              onChange={() => setPurpose("select")}
+              className="mt-0.5"
+            />
+            <span className="text-sm">
+              <span className="font-medium text-zinc-900 dark:text-zinc-50">셀렉용</span>
+              <span className="block text-xs text-zinc-500">
+                게스트가 좋아요(♡)와 별점(★ 1–5)을 매깁니다. 결과는 관리자만 확인할 수 있고 다운로드는 비활성화됩니다.
+              </span>
+            </span>
+          </label>
+        </fieldset>
 
         {saveError && (
           <p role="alert" className="text-sm text-red-500">{saveError}</p>

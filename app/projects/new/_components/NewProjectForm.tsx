@@ -2,9 +2,12 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
+import { apiFetch } from "@/lib/api/client";
 
 export function NewProjectForm() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [title, setTitle] = useState("");
   const [folderUrl, setFolderUrl] = useState("");
   const [purpose, setPurpose] = useState<"download" | "select">("download");
@@ -17,23 +20,15 @@ export function NewProjectForm() {
     setIsSubmitting(true);
 
     try {
-      const res = await fetch("/api/projects", {
+      const project = await apiFetch<{ id: string }>("/api/projects", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         // shareMode 는 항상 public — '링크가 있는 모든 사용자' 공유 폴더 + API key 흐름
         body: JSON.stringify({ title, folderUrl, shareMode: "public", purpose }),
       });
 
-      if (!res.ok) {
-        // 서버는 VALIDATION 에러 시 { error: 'VALIDATION', message } 형태로 응답한다.
-        const body = (await res.json().catch(() => ({}))) as {
-          error?: string;
-          message?: string;
-        };
-        throw new Error(body.message ?? body.error ?? "프로젝트 생성 실패");
-      }
-
-      const project = (await res.json()) as { id: string };
+      // 대시보드 목록 캐시(5분 staleTime)에 새 프로젝트가 반영되도록
+      void queryClient.invalidateQueries({ queryKey: ["projects"] });
       router.push(`/projects/${project.id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "오류가 발생했습니다");

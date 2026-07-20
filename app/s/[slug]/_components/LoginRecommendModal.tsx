@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import { signIn } from "next-auth/react";
+import { loginUrl } from "@/lib/api/use-me";
 import { useModalA11y } from "@/lib/use-modal-a11y";
 
 const DISMISSED_KEY = "snapshare_login_dismissed";
@@ -26,7 +26,9 @@ export function LoginRecommendModal() {
   }, [dontShowAgain]);
 
   const handleLogin = useCallback(() => {
-    void signIn("google");
+    window.location.href = loginUrl(
+      window.location.pathname + window.location.search
+    );
   }, []);
 
   // hook 일관성: isVisible=false 일 때 자식이 mount 되지 않아 useModalA11y 가

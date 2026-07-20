@@ -1,16 +1,36 @@
-import Image from "next/image";
-import { redirect } from "next/navigation";
-import Link from "next/link";
-import { auth, signOut } from "@/lib/auth";
-import { listProjects } from "@/lib/projects";
+"use client";
 
-export default async function DashboardPage() {
-  const session = await auth();
-  if (!session?.user?.id) {
-    redirect("/");
+import { useState } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
+import { apiFetch } from "@/lib/api/client";
+import { logout } from "@/lib/api/use-me";
+import { useRequireAuth } from "@/lib/api/use-require-auth";
+import { ErrorScreen } from "@/components/ErrorScreen";
+import { LoadingScreen } from "@/components/LoadingScreen";
+import { Spinner } from "@/components/Spinner";
+import type { Project } from "@/types/api";
+
+export default function DashboardPage() {
+  const { user, isLoading, isError, retry } = useRequireAuth();
+  const [logoutError, setLogoutError] = useState(false);
+
+  const projectsQuery = useQuery<Project[]>({
+    queryKey: ["projects"],
+    queryFn: () => apiFetch<Project[]>("/api/projects"),
+    enabled: !!user,
+  });
+
+  if (isError) {
+    return <ErrorScreen message="세션을 확인하지 못했습니다" onRetry={retry} />;
   }
 
-  const projects = await listProjects(session.user.id);
+  if (isLoading || !user) {
+    return <LoadingScreen />;
+  }
+
+  const projects = projectsQuery.data ?? [];
 
   return (
     <main className="min-h-screen bg-zinc-50 dark:bg-zinc-950">
@@ -28,21 +48,23 @@ export default async function DashboardPage() {
           </Link>
           <div className="flex items-center gap-4">
             <span className="text-sm text-zinc-500">
-              {session.user.name ?? session.user.email}
+              {user.name || user.email}
             </span>
-            <form
-              action={async () => {
-                "use server";
-                await signOut({ redirectTo: "/" });
+            {logoutError && (
+              <span role="alert" className="text-sm text-red-500">
+                로그아웃 실패 — 다시 시도해 주세요
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setLogoutError(false);
+                logout().catch(() => setLogoutError(true));
               }}
+              className="text-sm text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200"
             >
-              <button
-                type="submit"
-                className="text-sm text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200"
-              >
-                로그아웃
-              </button>
-            </form>
+              로그아웃
+            </button>
           </div>
         </div>
       </header>
@@ -61,7 +83,15 @@ export default async function DashboardPage() {
           </Link>
         </div>
 
-        {projects.length === 0 ? (
+        {projectsQuery.isPending ? (
+          <div className="flex justify-center py-16">
+            <Spinner size="sm" label="프로젝트 불러오는 중" />
+          </div>
+        ) : projectsQuery.isError ? (
+          <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-center text-sm text-red-600 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-400">
+            프로젝트 목록을 불러오지 못했습니다.
+          </div>
+        ) : projects.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-4 rounded-xl border border-dashed border-zinc-300 py-16 text-center dark:border-zinc-700">
             <p className="text-zinc-500">아직 프로젝트가 없습니다</p>
             <Link
@@ -93,7 +123,7 @@ export default async function DashboardPage() {
                   }`}>
                     {project.shareMode === "public" ? "공개" : "토큰"}
                   </span>
-                  <time dateTime={project.updatedAt.toISOString()}>
+                  <time dateTime={project.updatedAt}>
                     {new Date(project.updatedAt).toLocaleDateString("ko-KR")}
                   </time>
                 </div>

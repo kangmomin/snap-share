@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X } from "lucide-react";
-import type { DriveImage } from "@/lib/drive";
+import type { DriveImage } from "@/types/drive";
 import type { GuestSelection } from "./GalleryView";
 
 interface ReelsViewProps {
@@ -39,17 +39,33 @@ export function ReelsView({
 }: ReelsViewProps) {
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const [direction, setDirection] = useState(0);
-  const [isLoaded, setIsLoaded] = useState(false);
+  // 로드 완료된 이미지 id 집합에서 파생 — 단일 id 로 들면 exit 애니메이션 중인
+  // 이전 <img> 의 늦은 onLoad 가 현재 이미지 상태를 덮어써 스피너가 남는다.
+  const [loadedIds, setLoadedIds] = useState<Set<string>>(() => new Set());
   const touchStartY = useRef<number | null>(null);
 
-  const currentImage = images[currentIndex];
+  // images 가 줄어들면(리페치/무효화) currentIndex 가 범위를 벗어날 수 있으므로 렌더
+  // 중에 클램프한다 — effect 로 setState 하면 캐스케이딩 렌더를 유발해 지양한다.
+  const safeIndex =
+    images.length > 0 ? Math.min(currentIndex, images.length - 1) : currentIndex;
+  const currentImage = images[safeIndex];
+  const isLoaded = currentImage ? loadedIds.has(currentImage.id) : false;
+
+  const markLoaded = useCallback((id: string) => {
+    setLoadedIds((prev) => {
+      if (prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
+  }, []);
 
   // 마지막에서 2개 전에 다음 페이지 미리 로드 (중복 요청 방지를 위해 isFetchingNextPage 확인)
   useEffect(() => {
-    if (hasNextPage && !isFetchingNextPage && currentIndex >= images.length - 2) {
+    if (hasNextPage && !isFetchingNextPage && safeIndex >= images.length - 2) {
       onLoadMore();
     }
-  }, [currentIndex, images.length, hasNextPage, isFetchingNextPage, onLoadMore]);
+  }, [safeIndex, images.length, hasNextPage, isFetchingNextPage, onLoadMore]);
 
   // 인접 이미지 프리로드 — 다음 2장 + 이전 1장을 백그라운드에서 캐시 워밍.
   // new Image() 가 디코딩까지 트리거하므로 실제 swipe 시 즉시 표시된다.
@@ -64,15 +80,14 @@ export function ReelsView({
       preloaders.push(img);
     }
     return () => {
-      // 언마운트/인덱스 변경 시 진행 중 요청 중단
-      for (const img of preloaders) img.src = "";
+      // 핸들러만 정리 — img.src="" 는 일부 브라우저(모바일 Safari)에서 문서 base URL 로
+      // GET 을 유발하므로 쓰지 않는다. in-flight 로드는 GC 에 맡긴다.
+      for (const img of preloaders) {
+        img.onload = null;
+        img.onerror = null;
+      }
     };
   }, [currentIndex, images]);
-
-  // 새 이미지로 전환 시 로딩 상태 reset. <img> 는 onLoadStart 미지원이라 키 기반으로 처리.
-  useEffect(() => {
-    setIsLoaded(false);
-  }, [currentImage?.id]);
 
   // 키보드 네비게이션 (a11y): ↓ 다음, ↑ 이전, ESC 그리드 복귀
   // 끝 인덱스에서 ↓ 입력 시 hasNextPage 가 있으면 추가 fetch 트리거.
@@ -91,18 +106,18 @@ export function ReelsView({
 
       if (e.key === "ArrowDown") {
         e.preventDefault();
-        if (currentIndex < images.length - 1) {
+        if (safeIndex < images.length - 1) {
           setDirection(1);
-          setCurrentIndex((i) => i + 1);
+          setCurrentIndex(safeIndex + 1);
         } else if (hasNextPage && !isFetchingNextPage) {
           // 끝에서 더 있으면 다음 페이지 요청 (도착하면 useEffect 가 prefetch 처리)
           onLoadMore();
         }
       } else if (e.key === "ArrowUp") {
         e.preventDefault();
-        if (currentIndex > 0) {
+        if (safeIndex > 0) {
           setDirection(-1);
-          setCurrentIndex((i) => i - 1);
+          setCurrentIndex(safeIndex - 1);
         }
       } else if (e.key === "Escape") {
         e.preventDefault();
@@ -113,7 +128,7 @@ export function ReelsView({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [
-    currentIndex,
+    safeIndex,
     images.length,
     hasNextPage,
     isFetchingNextPage,
@@ -122,16 +137,16 @@ export function ReelsView({
   ]);
 
   function goToNext() {
-    if (currentIndex < images.length - 1) {
+    if (safeIndex < images.length - 1) {
       setDirection(1);
-      setCurrentIndex((i) => i + 1);
+      setCurrentIndex(safeIndex + 1);
     }
   }
 
   function goToPrev() {
-    if (currentIndex > 0) {
+    if (safeIndex > 0) {
       setDirection(-1);
-      setCurrentIndex((i) => i - 1);
+      setCurrentIndex(safeIndex - 1);
     }
   }
 
@@ -177,7 +192,7 @@ export function ReelsView({
       {/* 상단 바: 카운터 + 닫기 버튼 (그라디언트 배경으로 가독성 확보) */}
       <div className="absolute top-0 inset-x-0 z-10 flex items-center justify-between p-4 bg-gradient-to-b from-black/60 to-transparent text-white">
         <span className="text-sm font-medium" aria-live="polite">
-          {currentIndex + 1} / {images.length}
+          {safeIndex + 1} / {images.length}
         </span>
         {onExitReels && (
           <button
@@ -212,7 +227,8 @@ export function ReelsView({
             className="max-h-full max-w-full object-contain"
             decoding="async"
             fetchPriority="high"
-            onLoad={() => setIsLoaded(true)}
+            onLoad={() => markLoaded(currentImage.id)}
+            onError={() => markLoaded(currentImage.id)}
           />
           {!isLoaded && (
             <div
@@ -272,7 +288,7 @@ export function ReelsView({
       )}
 
       {/* 키보드 네비게이션 (데스크톱) */}
-      {currentIndex > 0 && (
+      {safeIndex > 0 && (
         <button
           onClick={goToPrev}
           className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-black/40 p-2 text-white hover:bg-black/60"
@@ -281,7 +297,7 @@ export function ReelsView({
           ▲
         </button>
       )}
-      {currentIndex < images.length - 1 && (
+      {safeIndex < images.length - 1 && (
         <button
           onClick={goToNext}
           className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-black/40 p-2 text-white hover:bg-black/60"

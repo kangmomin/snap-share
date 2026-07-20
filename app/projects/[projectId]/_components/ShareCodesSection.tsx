@@ -1,16 +1,17 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { useModalA11y } from "@/lib/use-modal-a11y";
+import { apiFetch } from "@/lib/api/client";
 
-interface ShareCode {
+export interface ShareCode {
   id: string;
   code: string;
   memo: string | null;
-  expiresAt: Date | null;
-  createdAt: Date;
-  revokedAt: Date | null;
+  expiresAt: string | null;
+  createdAt: string;
+  revokedAt: string | null;
 }
 
 interface Project {
@@ -20,7 +21,8 @@ interface Project {
 
 interface ShareCodesSectionProps {
   project: Project;
-  initialCodes: ShareCode[];
+  /** 부모의 ["project-codes", id] 쿼리 데이터 — 변경은 invalidate 로 반영된다 */
+  codes: ShareCode[];
 }
 
 interface IssueCodeDialogProps {
@@ -148,9 +150,8 @@ function buildShareUrl(slug: string, code: string): string {
   return `${base}/s/${slug}?code=${code}`;
 }
 
-export function ShareCodesSection({ project, initialCodes }: ShareCodesSectionProps) {
-  const router = useRouter();
-  const [codes, setCodes] = useState<ShareCode[]>(initialCodes);
+export function ShareCodesSection({ project, codes }: ShareCodesSectionProps) {
+  const queryClient = useQueryClient();
   const [showIssueModal, setShowIssueModal] = useState(false);
   const [isIssuing, setIsIssuing] = useState(false);
   const [memo, setMemo] = useState("");
@@ -169,6 +170,10 @@ export function ShareCodesSection({ project, initialCodes }: ShareCodesSectionPr
   }, []);
 
   async function handleIssue() {
+    if (!isPermanent && !expiresAt) {
+      setIssueError("만료일을 선택하거나 '영구 (만료 없음)' 를 체크해 주세요.");
+      return;
+    }
     setIsIssuing(true);
     setIssueError(null);
     try {
@@ -179,7 +184,7 @@ export function ShareCodesSection({ project, initialCodes }: ShareCodesSectionPr
           ? new Date(expiresAt).toISOString()
           : null;
 
-      const res = await fetch(`/api/projects/${project.id}/codes`, {
+      await apiFetch(`/api/projects/${project.id}/codes`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -187,17 +192,13 @@ export function ShareCodesSection({ project, initialCodes }: ShareCodesSectionPr
           expiresAt: expiresAtIso,
         }),
       });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? "코드 발급 실패");
-      }
-      const newCode = (await res.json()) as ShareCode;
-      setCodes((prev) => [...prev, newCode]);
       setShowIssueModal(false);
       setMemo("");
       setExpiresAt("");
       setIsPermanent(true);
-      router.refresh();
+      await queryClient.invalidateQueries({
+        queryKey: ["project-codes", project.id],
+      });
     } catch (err) {
       setIssueError(err instanceof Error ? err.message : "코드 발급 실패");
     } finally {
@@ -208,20 +209,14 @@ export function ShareCodesSection({ project, initialCodes }: ShareCodesSectionPr
   async function handleRevoke(codeId: string) {
     setActionError(null);
     try {
-      const res = await fetch(`/api/projects/${project.id}/codes/${codeId}`, {
+      await apiFetch(`/api/projects/${project.id}/codes/${codeId}`, {
         method: "DELETE",
       });
-      if (!res.ok) {
-        throw new Error("코드 취소 실패");
-      }
-      setCodes((prev) =>
-        prev.map((c) =>
-          c.id === codeId ? { ...c, revokedAt: new Date() } : c
-        )
-      );
-      router.refresh();
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : "코드 취소 실패");
+      await queryClient.invalidateQueries({
+        queryKey: ["project-codes", project.id],
+      });
+    } catch {
+      setActionError("코드 취소 실패");
     }
   }
 

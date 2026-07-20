@@ -1,14 +1,47 @@
+"use client";
+
+import { Suspense, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { auth, signIn } from "@/lib/auth";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useMe, loginUrl } from "@/lib/api/use-me";
+import { LoadingScreen } from "@/components/LoadingScreen";
 
-export default async function HomePage() {
-  const session = await auth();
+// OAuth 콜백 실패 시 /?error=auth 로 돌아온다 — 배너로 안내.
+// useSearchParams 는 정적 페이지에서 Suspense 경계가 필요해 별도 컴포넌트로 분리.
+function AuthErrorBanner() {
+  const searchParams = useSearchParams();
+  if (searchParams.get("error") !== "auth") return null;
+  return (
+    <p
+      role="alert"
+      className="mt-6 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-600 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-400"
+    >
+      Google 로그인에 실패했습니다. 다시 시도해 주세요.
+    </p>
+  );
+}
+
+export default function HomePage() {
+  const router = useRouter();
+  const me = useMe();
 
   // 로그인 사용자는 대시보드로 바로 이동
-  if (session?.user?.id) {
-    redirect("/dashboard");
+  useEffect(() => {
+    if (me.data?.user) {
+      router.replace("/dashboard");
+    }
+  }, [me.data, router]);
+
+  // 세션 확인 결과 로그인 상태면 랜딩 대신 스피너 (리다이렉트 진행 중 flash 방지).
+  // 프리렌더/비로그인 방문은 me.data 가 없으므로 랜딩이 즉시 보인다.
+  if (me.data?.user) {
+    return (
+      <LoadingScreen
+        label="대시보드로 이동 중"
+        className="flex min-h-screen items-center justify-center"
+      />
+    );
   }
 
   return (
@@ -23,6 +56,9 @@ export default async function HomePage() {
           priority
           className="drop-shadow-md"
         />
+        <Suspense fallback={null}>
+          <AuthErrorBanner />
+        </Suspense>
         <h1 className="mt-6 text-4xl font-bold tracking-tight text-zinc-900 sm:text-5xl dark:text-zinc-50">
           Google Drive 폴더를
           <br className="sm:hidden" /> 한 번에 공유하세요
@@ -146,20 +182,16 @@ export default async function HomePage() {
 
 function SignInButton() {
   return (
-    <form
-      action={async () => {
-        "use server";
-        await signIn("google", { redirectTo: "/dashboard" });
+    <button
+      type="button"
+      onClick={() => {
+        window.location.href = loginUrl("/dashboard");
       }}
+      className="flex items-center gap-2 rounded-full border border-zinc-300 bg-white px-6 py-3 text-zinc-800 shadow-sm transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
     >
-      <button
-        type="submit"
-        className="flex items-center gap-2 rounded-full border border-zinc-300 bg-white px-6 py-3 text-zinc-800 shadow-sm transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
-      >
-        <GoogleIcon />
-        Google로 시작하기
-      </button>
-    </form>
+      <GoogleIcon />
+      Google로 시작하기
+    </button>
   );
 }
 

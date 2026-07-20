@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useCallback, useEffect } from "react";
-import type { DriveImage } from "@/lib/drive";
+import type { DriveImage } from "@/types/drive";
 import type { GuestSelection } from "./GalleryView";
 
 interface GridViewProps {

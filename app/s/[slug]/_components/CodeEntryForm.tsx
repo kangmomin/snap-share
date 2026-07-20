@@ -2,6 +2,9 @@
 
 import { useState, useEffect, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
+import { apiFetch, ApiError } from "@/lib/api/client";
+import { guestSelectionsQueryKey } from "@/lib/api/query-keys";
 
 interface CodeEntryFormProps {
   slug: string;
@@ -10,6 +13,7 @@ interface CodeEntryFormProps {
 
 export function CodeEntryForm({ slug, initialCode }: CodeEntryFormProps) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [code, setCode] = useState(initialCode ?? "");
   const [error, setError] = useState<string | null>(null);
   const [isVerifying, setIsVerifying] = useState(false);
@@ -28,30 +32,30 @@ export function CodeEntryForm({ slug, initialCode }: CodeEntryFormProps) {
     setIsVerifying(true);
 
     try {
-      const res = await fetch(`/api/s/${slug}/verify`, {
+      await apiFetch(`/api/s/${slug}/verify`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ code: codeValue }),
       });
 
-      if (!res.ok) {
-        // 서버가 EXPIRED / INVALID 를 분리해 응답 — 사용자에게 더 정확한 안내 제공.
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        if (body.error === "EXPIRED") {
-          setError("이 공유 코드의 유효기간이 지났습니다.");
-        } else if (body.error === "INVALID") {
-          setError("유효하지 않은 코드입니다.");
-        } else {
-          setError("코드 검증에 실패했습니다.");
-        }
-        return;
-      }
-
-      // 검증 성공 → URL 정리 후 페이지 새로고침 (쿠키 설정됨)
+      // 검증 성공 (쿠키 설정됨) → URL 의 ?code 정리 후 접근권한 재조회
       router.replace(`/s/${slug}`);
-      router.refresh();
-    } catch {
-      setError("검증 중 오류가 발생했습니다.");
+      await queryClient.invalidateQueries({ queryKey: ["s-meta", slug] });
+      // 게스트 신원이 바뀌었으므로 이전 코드의 셀렉 캐시가 새 게스트에게 보이지 않도록 제거
+      queryClient.removeQueries({
+        queryKey: guestSelectionsQueryKey(`/api/s/${slug}/selections`),
+      });
+    } catch (err) {
+      // 서버가 EXPIRED / INVALID 를 분리해 응답 — 사용자에게 더 정확한 안내 제공.
+      if (err instanceof ApiError && err.code === "EXPIRED") {
+        setError("이 공유 코드의 유효기간이 지났습니다.");
+      } else if (err instanceof ApiError && err.code === "INVALID") {
+        setError("유효하지 않은 코드입니다.");
+      } else if (err instanceof ApiError) {
+        setError("코드 검증에 실패했습니다.");
+      } else {
+        setError("검증 중 오류가 발생했습니다.");
+      }
     } finally {
       setIsVerifying(false);
     }

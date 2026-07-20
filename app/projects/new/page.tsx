@@ -1,12 +1,20 @@
-import { redirect } from "next/navigation";
+"use client";
+
 import Link from "next/link";
-import { auth } from "@/lib/auth";
+import { useRequireAuth } from "@/lib/api/use-require-auth";
+import { ErrorScreen } from "@/components/ErrorScreen";
+import { LoadingScreen } from "@/components/LoadingScreen";
 import { NewProjectForm } from "./_components/NewProjectForm";
 
-export default async function NewProjectPage() {
-  const session = await auth();
-  if (!session?.user?.id) {
-    redirect("/");
+export default function NewProjectPage() {
+  const { user, isLoading, isError, retry } = useRequireAuth();
+
+  if (isError) {
+    return <ErrorScreen message="세션을 확인하지 못했습니다" onRetry={retry} />;
+  }
+
+  if (isLoading || !user) {
+    return <LoadingScreen />;
   }
 
   return (

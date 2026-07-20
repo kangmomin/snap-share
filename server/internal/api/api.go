@@ -1,0 +1,100 @@
+package api
+
+import (
+	"net/http"
+	"time"
+
+	"snapshare/server/internal/auth"
+	"snapshare/server/internal/config"
+	"snapshare/server/internal/store"
+)
+
+type Server struct {
+	Cfg   *config.Config
+	Store *store.Store
+}
+
+// API 요청 본문 상한 — JSON 페이로드는 전부 소형이므로 1MB 로 제한해
+// 대용량 본문으로 인한 메모리 고갈을 차단한다.
+const maxBodyBytes = 1 << 20
+
+// Register 는 모든 /api/* 라우트를 mux 에 등록한다.
+func (s *Server) Register(mux *http.ServeMux) {
+	handle := func(pattern string, h http.HandlerFunc) {
+		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			if r.Body != nil {
+				r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+			}
+			h(w, r)
+		})
+	}
+
+	// 인증
+	handle("GET /api/me", s.handleMe)
+	handle("GET /api/auth/google/start", s.handleAuthStart)
+	handle("GET /api/auth/callback/google", s.handleAuthCallback)
+	handle("POST /api/auth/signout", s.handleSignout)
+
+	// 프로젝트 (owner)
+	handle("GET /api/projects", s.handleListProjects)
+	handle("POST /api/projects", s.handleCreateProject)
+	handle("GET /api/projects/{projectId}", s.handleGetProject)
+	handle("PATCH /api/projects/{projectId}", s.handleUpdateProject)
+	handle("DELETE /api/projects/{projectId}", s.handleDeleteProject)
+
+	// 공유 코드 (owner)
+	handle("GET /api/projects/{projectId}/codes", s.handleListCodes)
+	handle("POST /api/projects/{projectId}/codes", s.handleIssueCode)
+	handle("PATCH /api/projects/{projectId}/codes/{codeId}", s.handleUpdateCode)
+	handle("DELETE /api/projects/{projectId}/codes/{codeId}", s.handleRevokeCode)
+
+	// Drive 파일 (owner)
+	handle("GET /api/projects/{projectId}/files", s.handleProjectFiles)
+	handle("GET /api/projects/{projectId}/files/{fileId}/raw", s.handleProjectFileRaw)
+	handle("GET /api/projects/{projectId}/selections", s.handleProjectSelections)
+
+	// 게스트 (slug)
+	handle("GET /api/s/{slug}", s.handleSlugMeta)
+	handle("POST /api/s/{slug}/verify", s.handleVerifyCode)
+	handle("GET /api/s/{slug}/files", s.handleSlugFiles)
+	handle("GET /api/s/{slug}/files/{fileId}/raw", s.handleSlugFileRaw)
+	handle("GET /api/s/{slug}/selections", s.handleGuestSelectionsGet)
+	handle("POST /api/s/{slug}/selections", s.handleGuestSelectionsPost)
+}
+
+// 발급 후 이만큼 지난 세션은 요청 처리 시 새 쿠키로 갱신한다
+// (기존 next-auth 의 rolling session 재현 — 활동 중인 소유자는 로그아웃되지 않음).
+const sessionRefreshAfter = 24 * time.Hour
+
+// currentUser 는 세션을 검증하고, 오래된 토큰이면 슬라이딩 갱신한다. 미인증이면 nil.
+func (s *Server) currentUser(w http.ResponseWriter, r *http.Request) *auth.SessionUser {
+	u := auth.UserFromRequest(r, s.Cfg.AuthSecret)
+	if u == nil {
+		return nil
+	}
+	if time.Since(u.IssuedAt) > sessionRefreshAfter {
+		if token, err := auth.IssueSessionToken(s.Cfg.AuthSecret, *u); err == nil {
+			auth.SetSessionCookie(w, token, s.Cfg.SecureCookies)
+		}
+	}
+	return u
+}
+
+// requireSession 은 세션을 검증해 userId 를 반환한다. 실패 시 401 을 쓰고 "" 반환.
+func (s *Server) requireSession(w http.ResponseWriter, r *http.Request) string {
+	u := s.currentUser(w, r)
+	if u == nil {
+		writeError(w, http.StatusUnauthorized, "Unauthorized")
+		return ""
+	}
+	return u.ID
+}
+
+// sessionUserID 는 401 을 쓰지 않고 세션 userId 만 조회한다 (미인증이면 "").
+func (s *Server) sessionUserID(w http.ResponseWriter, r *http.Request) string {
+	u := s.currentUser(w, r)
+	if u == nil {
+		return ""
+	}
+	return u.ID
+}

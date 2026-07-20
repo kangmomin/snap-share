@@ -1,0 +1,10 @@
+node_modules
+.next
+out
+.git
+tests
+test-results
+playwright-report
+server/snap-share-server
+*.md
+.env*

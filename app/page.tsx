@@ -88,7 +88,7 @@ export default function HomePage() {
           />
           <FeatureCard
             title="원클릭 일괄 다운로드"
-            body="원하는 이미지를 골라 ZIP 으로 한 번에 다운로드. 큰 폴더도 안정적으로 내려받습니다."
+            body="불러온 이미지 중 원하는 사진을 골라 ZIP으로 다운로드하세요. 용량이 크면 여러 번 나누거나 개별 파일로 받을 수 있습니다."
           />
           <FeatureCard
             title="공유 코드로 게스트 초대"
@@ -107,12 +107,12 @@ export default function HomePage() {
             <Step
               n={1}
               title="Google 로그인"
-              body="Google 계정으로 로그인합니다. 본 서비스는 Drive 데이터 접근 권한을 요구하지 않습니다 (이메일/프로필만)."
+              body="기본 로그인은 이메일·프로필만 사용합니다. 비공개 폴더는 계정 화면에서 별도 읽기 권한을 연결하세요."
             />
             <Step
               n={2}
               title="폴더 링크 공유"
-              body="Drive 폴더를 '링크가 있는 모든 사용자' 로 공유한 뒤 URL 을 등록해 프로젝트로 만드세요."
+              body="공개 링크 또는 별도로 연결한 비공개 Drive 폴더 URL을 등록해 프로젝트를 만드세요."
             />
             <Step
               n={3}
@@ -129,11 +129,10 @@ export default function HomePage() {
           Drive 데이터는 매개 외 용도로 쓰이지 않습니다
         </h2>
         <p className="mt-4 leading-relaxed text-zinc-600 dark:text-zinc-400">
-          snap-share 는 사용자의 Google Drive 데이터에 직접 접근하지
-          않습니다. 사용자가 <strong>&lsquo;링크가 있는 모든 사용자&rsquo;</strong> 로
-          공유한 폴더만 공개 Drive API 를 통해 읽으며, 다운로드 매개 외의
-          용도(광고·AI 학습·제3자 양도)로 사용하지 않습니다. 폴더 공유는
-          Drive 설정에서 언제든 해제할 수 있습니다.
+          공개 링크 또는 사용자가 별도로 읽기 권한을 연결한 비공개 폴더를
+          미리보기·평가·다운로드에 사용합니다. Drive 파일을 수정하거나 업로드하지
+          않으며 광고·AI 학습·판매에 사용하지 않습니다. 프로젝트 공유와
+          비공개 Drive 연결은 앱에서 언제든 중지할 수 있습니다.
         </p>
         <p className="mt-5">
           <Link

@@ -23,7 +23,7 @@ export function useProjectGate() {
 
   const projectQuery = useQuery<Project>({
     queryKey: ["project", projectId],
-    queryFn: () => apiFetch<Project>(`/api/projects/${projectId}`),
+    queryFn: ({ signal }) => apiFetch<Project>(`/api/projects/${projectId}`, { signal }),
     enabled,
     // 결정적 4xx(권한/존재 여부) 는 재시도해도 결과가 같으므로 재시도하지 않는다
     retry: (failureCount, err) =>

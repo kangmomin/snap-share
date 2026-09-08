@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, useEffect, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useEffect, useRef, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { apiFetch, ApiError } from "@/lib/api/client";
 import { guestSelectionsQueryKey } from "@/lib/api/query-keys";
@@ -12,40 +11,51 @@ interface CodeEntryFormProps {
 }
 
 export function CodeEntryForm({ slug, initialCode }: CodeEntryFormProps) {
-  const router = useRouter();
   const queryClient = useQueryClient();
   const [code, setCode] = useState(initialCode ?? "");
   const [error, setError] = useState<string | null>(null);
   const [isVerifying, setIsVerifying] = useState(false);
+  const verificationRef = useRef<AbortController | null>(null);
 
   // URL에 code 쿼리가 있으면 자동 검증 시도
   useEffect(() => {
     if (initialCode) {
       void handleVerify(initialCode);
     }
+    return () => {
+      verificationRef.current?.abort();
+      verificationRef.current = null;
+    };
     // 최초 마운트에만 실행
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function handleVerify(codeValue: string) {
+    if (verificationRef.current) return;
+    const controller = new AbortController();
+    verificationRef.current = controller;
     setError(null);
     setIsVerifying(true);
 
     try {
       await apiFetch(`/api/s/${slug}/verify`, {
         method: "POST",
+        signal: controller.signal,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: codeValue }),
+        body: JSON.stringify({ code: codeValue.trim() }),
       });
 
-      // 검증 성공 (쿠키 설정됨) → URL 의 ?code 정리 후 접근권한 재조회
-      router.replace(`/s/${slug}`);
-      await queryClient.invalidateQueries({ queryKey: ["s-meta", slug] });
-      // 게스트 신원이 바뀌었으므로 이전 코드의 셀렉 캐시가 새 게스트에게 보이지 않도록 제거
-      queryClient.removeQueries({
-        queryKey: guestSelectionsQueryKey(`/api/s/${slug}/selections`),
-      });
+      controller.signal.throwIfAborted();
+      await queryClient.cancelQueries({ queryKey: ["s-meta", slug] });
+      await queryClient.cancelQueries({ queryKey: guestSelectionsQueryKey(`/api/s/${slug}/selections`) });
+      queryClient.removeQueries({ queryKey: guestSelectionsQueryKey(`/api/s/${slug}/selections`) });
+      // Install the new identity before removing the explicit code from the URL.
+      const meta = await apiFetch(`/api/s/${slug}`, { signal: controller.signal });
+      controller.signal.throwIfAborted();
+      queryClient.setQueryData(["s-meta", slug], meta);
+      window.history.replaceState(null, "", `/s/${slug}`);
     } catch (err) {
+      if (controller.signal.aborted) return;
       // 서버가 EXPIRED / INVALID 를 분리해 응답 — 사용자에게 더 정확한 안내 제공.
       if (err instanceof ApiError && err.code === "EXPIRED") {
         setError("이 공유 코드의 유효기간이 지났습니다.");
@@ -57,7 +67,10 @@ export function CodeEntryForm({ slug, initialCode }: CodeEntryFormProps) {
         setError("검증 중 오류가 발생했습니다.");
       }
     } finally {
-      setIsVerifying(false);
+      if (verificationRef.current === controller) {
+        verificationRef.current = null;
+        setIsVerifying(false);
+      }
     }
   }
 
@@ -76,6 +89,7 @@ export function CodeEntryForm({ slug, initialCode }: CodeEntryFormProps) {
           id="share-code"
           type="text"
           value={code}
+          disabled={isVerifying}
           onChange={(e) => setCode(e.target.value)}
           placeholder="공유 코드를 입력하세요"
           autoFocus

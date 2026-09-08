@@ -1,14 +1,17 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { useState, useEffect, useRef } from "react";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { MediaDetail } from "./MediaDetail";
 import { X } from "lucide-react";
 import type { DriveImage } from "@/types/drive";
 import type { GuestSelection } from "./GalleryView";
 
 interface ReelsViewProps {
   images: DriveImage[];
-  initialIndex: number;
+  currentFileId?: string;
+  onCurrentFileChange: (id: string) => void;
+  onRefreshImages?: () => Promise<unknown>;
   selected: Set<string>;
   onToggleSelect: (id: string) => void;
   onLoadMore: () => void;
@@ -18,15 +21,23 @@ interface ReelsViewProps {
   onExitReels?: () => void;
   /** 셀렉 모드 — 다운로드용 selection 대신 ♡/별점 UI 사용 */
   selectMode?: boolean;
+  readOnly?: boolean;
+  allowOriginal?: boolean;
+  rawEndpointBase?: string;
   /** 셀렉 모드에서 이미지별 게스트 평가 상태 */
   guestSelections?: Map<string, GuestSelection>;
   /** 셀렉 모드에서 평가 갱신 — 낙관적 업데이트 후 서버 POST */
-  onUpdateSelection?: (image: DriveImage, patch: Partial<GuestSelection>) => void;
+  onUpdateSelection?: (
+    image: DriveImage,
+    patch: Partial<GuestSelection>,
+  ) => void;
 }
 
 export function ReelsView({
   images,
-  initialIndex,
+  currentFileId,
+  onCurrentFileChange,
+  onRefreshImages,
   selected,
   onToggleSelect,
   onLoadMore,
@@ -36,30 +47,25 @@ export function ReelsView({
   selectMode = false,
   guestSelections,
   onUpdateSelection,
+  readOnly,
+  allowOriginal,
+  rawEndpointBase,
 }: ReelsViewProps) {
-  const [currentIndex, setCurrentIndex] = useState(initialIndex);
+  const reducedMotion = useReducedMotion();
+  const currentIndex = Math.max(
+    0,
+    images.findIndex((image) => image.id === currentFileId),
+  );
   const [direction, setDirection] = useState(0);
-  // 로드 완료된 이미지 id 집합에서 파생 — 단일 id 로 들면 exit 애니메이션 중인
-  // 이전 <img> 의 늦은 onLoad 가 현재 이미지 상태를 덮어써 스피너가 남는다.
-  const [loadedIds, setLoadedIds] = useState<Set<string>>(() => new Set());
   const touchStartY = useRef<number | null>(null);
 
   // images 가 줄어들면(리페치/무효화) currentIndex 가 범위를 벗어날 수 있으므로 렌더
   // 중에 클램프한다 — effect 로 setState 하면 캐스케이딩 렌더를 유발해 지양한다.
   const safeIndex =
-    images.length > 0 ? Math.min(currentIndex, images.length - 1) : currentIndex;
+    images.length > 0
+      ? Math.min(currentIndex, images.length - 1)
+      : currentIndex;
   const currentImage = images[safeIndex];
-  const isLoaded = currentImage ? loadedIds.has(currentImage.id) : false;
-
-  const markLoaded = useCallback((id: string) => {
-    setLoadedIds((prev) => {
-      if (prev.has(id)) return prev;
-      const next = new Set(prev);
-      next.add(id);
-      return next;
-    });
-  }, []);
-
   // 마지막에서 2개 전에 다음 페이지 미리 로드 (중복 요청 방지를 위해 isFetchingNextPage 확인)
   useEffect(() => {
     if (hasNextPage && !isFetchingNextPage && safeIndex >= images.length - 2) {
@@ -74,7 +80,7 @@ export function ReelsView({
     const preloaders: HTMLImageElement[] = [];
     for (const off of offsets) {
       const target = images[currentIndex + off];
-      if (!target) continue;
+      if (!target?.fullUrl) continue;
       const img = new Image();
       img.src = target.fullUrl;
       preloaders.push(img);
@@ -99,7 +105,12 @@ export function ReelsView({
         target &&
         (target.tagName === "INPUT" ||
           target.tagName === "TEXTAREA" ||
-          target.isContentEditable)
+          target.isContentEditable ||
+          (e.key !== "Escape" &&
+            target.closest(
+              '[role="radiogroup"], [data-viewer-controls], video, iframe',
+            )) ||
+          target.tagName === "SELECT")
       ) {
         return;
       }
@@ -108,7 +119,7 @@ export function ReelsView({
         e.preventDefault();
         if (safeIndex < images.length - 1) {
           setDirection(1);
-          setCurrentIndex(safeIndex + 1);
+          onCurrentFileChange(images[safeIndex + 1].id);
         } else if (hasNextPage && !isFetchingNextPage) {
           // 끝에서 더 있으면 다음 페이지 요청 (도착하면 useEffect 가 prefetch 처리)
           onLoadMore();
@@ -117,7 +128,7 @@ export function ReelsView({
         e.preventDefault();
         if (safeIndex > 0) {
           setDirection(-1);
-          setCurrentIndex(safeIndex - 1);
+          onCurrentFileChange(images[safeIndex - 1].id);
         }
       } else if (e.key === "Escape") {
         e.preventDefault();
@@ -129,7 +140,8 @@ export function ReelsView({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [
     safeIndex,
-    images.length,
+    images,
+    onCurrentFileChange,
     hasNextPage,
     isFetchingNextPage,
     onLoadMore,
@@ -139,18 +151,30 @@ export function ReelsView({
   function goToNext() {
     if (safeIndex < images.length - 1) {
       setDirection(1);
-      setCurrentIndex(safeIndex + 1);
+      onCurrentFileChange(images[safeIndex + 1].id);
     }
   }
 
   function goToPrev() {
     if (safeIndex > 0) {
       setDirection(-1);
-      setCurrentIndex(safeIndex - 1);
+      onCurrentFileChange(images[safeIndex - 1].id);
     }
   }
 
   function handleTouchStart(e: React.TouchEvent) {
+    if (
+      (e.target as HTMLElement).closest(
+        "button, input, select, video, iframe, [data-viewer-controls]",
+      )
+    )
+      return;
+    const viewer = (e.target as HTMLElement).closest("[data-media-viewer]");
+    if (viewer && viewer.getAttribute("data-zoom") !== "1") return;
+    if (e.touches.length !== 1) {
+      touchStartY.current = null;
+      return;
+    }
     touchStartY.current = e.touches[0].clientY;
   }
 
@@ -188,6 +212,9 @@ export function ReelsView({
       className="relative flex flex-1 flex-col overflow-hidden bg-black"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
+      onTouchCancel={() => {
+        touchStartY.current = null;
+      }}
     >
       {/* 상단 바: 카운터 + 닫기 버튼 (그라디언트 배경으로 가독성 확보) */}
       <div className="absolute top-0 inset-x-0 z-10 flex items-center justify-between p-4 bg-gradient-to-b from-black/60 to-transparent text-white">
@@ -198,7 +225,7 @@ export function ReelsView({
           <button
             onClick={onExitReels}
             aria-label="릴스 닫기"
-            className="rounded-full p-1 hover:bg-white/10 transition-colors"
+            className="min-h-11 min-w-11 rounded-full p-1 hover:bg-white/10 transition-colors"
           >
             <X size={24} aria-hidden="true" />
           </button>
@@ -214,30 +241,19 @@ export function ReelsView({
             center: { y: "0%", opacity: 1 },
             exit: (d: number) => ({ y: d > 0 ? "-100%" : "100%", opacity: 0 }),
           }}
-          initial="enter"
+          initial={reducedMotion ? false : "enter"}
           animate="center"
           exit="exit"
-          transition={{ duration: 0.3, ease: "easeInOut" }}
-          className="absolute inset-0 flex items-center justify-center"
+          transition={{ duration: reducedMotion ? 0 : 0.3, ease: "easeInOut" }}
+          className="absolute inset-0 flex items-center justify-center px-10 pb-24 pt-14"
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={currentImage.fullUrl}
-            alt={currentImage.name}
-            className="max-h-full max-w-full object-contain"
-            decoding="async"
-            fetchPriority="high"
-            onLoad={() => markLoaded(currentImage.id)}
-            onError={() => markLoaded(currentImage.id)}
+          <MediaDetail
+            key={currentImage.id}
+            image={currentImage}
+            allowOriginal={allowOriginal}
+            rawEndpointBase={rawEndpointBase}
+            onRefresh={onRefreshImages}
           />
-          {!isLoaded && (
-            <div
-              className="absolute inset-0 flex items-center justify-center pointer-events-none"
-              aria-hidden="true"
-            >
-              <div className="h-10 w-10 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-            </div>
-          )}
         </motion.div>
       </AnimatePresence>
 
@@ -245,7 +261,42 @@ export function ReelsView({
       {selectMode ? (
         <div className="absolute bottom-4 left-0 right-0 flex items-center justify-between gap-4 px-4">
           {/* 별점 1~5 */}
-          <div className="flex items-center gap-1" role="radiogroup" aria-label={`${currentImage.name} 별점`}>
+          <div
+            className="flex items-center gap-1"
+            role="radiogroup"
+            aria-label={`${currentImage.name} 별점`}
+            onKeyDown={(e) => {
+              if (
+                ![
+                  "ArrowDown",
+                  "ArrowUp",
+                  "ArrowLeft",
+                  "ArrowRight",
+                  "Home",
+                  "End",
+                ].includes(e.key)
+              )
+                return;
+              e.preventDefault();
+              e.stopPropagation();
+              const buttons = Array.from(
+                e.currentTarget.querySelectorAll<HTMLButtonElement>(
+                  '[role="radio"]',
+                ),
+              );
+              const index = buttons.indexOf(e.target as HTMLButtonElement);
+              const next =
+                e.key === "Home"
+                  ? 0
+                  : e.key === "End"
+                    ? 4
+                    : (index +
+                        (["ArrowRight", "ArrowDown"].includes(e.key) ? 1 : 4)) %
+                      5;
+              buttons[next]?.focus();
+              onUpdateSelection?.(currentImage, { rating: next + 1 });
+            }}
+          >
             {([1, 2, 3, 4, 5] as const).map((star) => {
               const filled = guestRating !== null && star <= guestRating;
               return (
@@ -253,10 +304,12 @@ export function ReelsView({
                   key={star}
                   type="button"
                   role="radio"
+                  disabled={readOnly}
                   aria-checked={guestRating === star}
+                  tabIndex={star === (guestRating ?? 1) ? 0 : -1}
                   aria-label={`${star}점`}
                   onClick={() => handleRatingClick(star)}
-                  className="transition-transform active:scale-90"
+                  className="flex min-h-11 min-w-11 items-center justify-center motion-safe:active:scale-90 disabled:opacity-50"
                 >
                   <StarIcon isFilled={filled} />
                 </button>
@@ -267,9 +320,10 @@ export function ReelsView({
           <button
             type="button"
             onClick={handleSelectLike}
+            disabled={readOnly}
             aria-pressed={guestLiked}
             aria-label={`${currentImage.name} ${guestLiked ? "좋아요 해제" : "좋아요"}`}
-            className="transition-transform active:scale-90"
+            className="flex min-h-11 min-w-11 items-center justify-center motion-safe:active:scale-90 disabled:opacity-50"
           >
             <HeartIcon isFilled={guestLiked} />
           </button>
@@ -280,7 +334,7 @@ export function ReelsView({
             onClick={() => onToggleSelect(currentImage.id)}
             aria-pressed={isSelected}
             aria-label={`${currentImage.name} ${isSelected ? "선택 해제" : "선택"}`}
-            className="transition-transform active:scale-90"
+            className="flex min-h-11 min-w-11 items-center justify-center motion-safe:active:scale-90 disabled:opacity-50"
           >
             <HeartIcon isFilled={isSelected} />
           </button>
@@ -291,7 +345,7 @@ export function ReelsView({
       {safeIndex > 0 && (
         <button
           onClick={goToPrev}
-          className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-black/40 p-2 text-white hover:bg-black/60"
+          className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-black/40 min-h-11 min-w-11 p-2 text-white hover:bg-black/60"
           aria-label="이전 이미지"
         >
           ▲
@@ -300,7 +354,7 @@ export function ReelsView({
       {safeIndex < images.length - 1 && (
         <button
           onClick={goToNext}
-          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-black/40 p-2 text-white hover:bg-black/60"
+          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-black/40 min-h-11 min-w-11 p-2 text-white hover:bg-black/60"
           aria-label="다음 이미지"
         >
           ▼

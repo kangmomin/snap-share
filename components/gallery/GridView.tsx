@@ -1,6 +1,15 @@
 "use client";
 
-import { useRef, useState, useCallback, useEffect } from "react";
+import {
+  useRef,
+  useState,
+  useCallback,
+  useEffect,
+  memo,
+  Fragment,
+} from "react";
+import { captureDay } from "@/lib/media";
+import { ImagePreview } from "./ImagePreview";
 import type { DriveImage } from "@/types/drive";
 import type { GuestSelection } from "./GalleryView";
 
@@ -20,6 +29,12 @@ interface GridViewProps {
   selectMode?: boolean;
   /** 셀렉 모드에서 이미지별 게스트 평가 상태 (id 기준) */
   guestSelections?: Map<string, GuestSelection>;
+  onUpdateSelection?: (
+    image: DriveImage,
+    patch: Partial<GuestSelection>,
+  ) => void;
+  readOnly?: boolean;
+  groupByDate?: boolean;
 }
 
 interface DragRect {
@@ -51,6 +66,9 @@ export function GridView({
   onOpenReels,
   selectMode = false,
   guestSelections,
+  onUpdateSelection,
+  readOnly,
+  groupByDate,
 }: GridViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -82,59 +100,64 @@ export function GridView({
           onLoadMoreRef.current();
         }
       },
-      { root, rootMargin: "200px" }
+      { root: null, rootMargin: "200px" },
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
   }, [hasNextPage, isFetchingNextPage]);
 
-  const handlePointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    // 셀렉 모드는 다운로드용 selection 이 없어 드래그 선택 자체를 비활성
-    if (selectMode) return;
-    // 체크박스 버튼 클릭은 드래그 시작 제외
-    if ((e.target as HTMLElement).closest("button")) return;
-    // 스크롤 컨테이너 내부의 img 클릭도 제외 (릴스 열기 용)
-    if ((e.target as HTMLElement).tagName === "IMG") return;
+  const handlePointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.pointerType !== "mouse" || e.button !== 0) return;
+      // 체크박스 버튼 클릭은 드래그 시작 제외
+      if ((e.target as HTMLElement).closest("button")) return;
+      // 스크롤 컨테이너 내부의 img 클릭도 제외 (릴스 열기 용)
+      if ((e.target as HTMLElement).tagName === "IMG") return;
 
-    const container = containerRef.current;
-    if (!container) return;
+      const container = containerRef.current;
+      if (!container) return;
 
-    const containerRect = container.getBoundingClientRect();
-    dragStart.current = {
-      x: e.clientX - containerRect.left + container.scrollLeft,
-      y: e.clientY - containerRect.top + container.scrollTop,
-    };
-    dragShift.current = e.shiftKey;
-    isDragging.current = false;
-    container.setPointerCapture(e.pointerId);
-  }, [selectMode]);
+      const containerRect = container.getBoundingClientRect();
+      dragStart.current = {
+        x: e.clientX - containerRect.left + container.scrollLeft,
+        y: e.clientY - containerRect.top + container.scrollTop,
+      };
+      dragShift.current = e.shiftKey;
+      isDragging.current = false;
+      container.setPointerCapture(e.pointerId);
+    },
+    [],
+  );
 
-  const handlePointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragStart.current) return;
-    const container = containerRef.current;
-    if (!container) return;
+  const handlePointerMove = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!dragStart.current) return;
+      const container = containerRef.current;
+      if (!container) return;
 
-    const containerRect = container.getBoundingClientRect();
-    const currentX = e.clientX - containerRect.left + container.scrollLeft;
-    const currentY = e.clientY - containerRect.top + container.scrollTop;
+      const containerRect = container.getBoundingClientRect();
+      const currentX = e.clientX - containerRect.left + container.scrollLeft;
+      const currentY = e.clientY - containerRect.top + container.scrollTop;
 
-    const dx = Math.abs(currentX - dragStart.current.x);
-    const dy = Math.abs(currentY - dragStart.current.y);
+      const dx = Math.abs(currentX - dragStart.current.x);
+      const dy = Math.abs(currentY - dragStart.current.y);
 
-    // 5px 이상 움직여야 드래그로 인식
-    if (!isDragging.current && (dx > 5 || dy > 5)) {
-      isDragging.current = true;
-    }
+      // 5px 이상 움직여야 드래그로 인식
+      if (!isDragging.current && (dx > 5 || dy > 5)) {
+        isDragging.current = true;
+      }
 
-    if (!isDragging.current) return;
+      if (!isDragging.current) return;
 
-    const x = Math.min(currentX, dragStart.current.x);
-    const y = Math.min(currentY, dragStart.current.y);
-    const width = Math.abs(currentX - dragStart.current.x);
-    const height = Math.abs(currentY - dragStart.current.y);
+      const x = Math.min(currentX, dragStart.current.x);
+      const y = Math.min(currentY, dragStart.current.y);
+      const width = Math.abs(currentX - dragStart.current.x);
+      const height = Math.abs(currentY - dragStart.current.y);
 
-    setDragRect({ x, y, width, height });
-  }, []);
+      setDragRect({ x, y, width, height });
+    },
+    [],
+  );
 
   const handlePointerUp = useCallback(() => {
     if (isDragging.current && dragRect) {
@@ -193,30 +216,53 @@ export function GridView({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
+  const registerItem = useCallback((id: string, el: HTMLDivElement | null) => {
+    if (el) itemRefs.current.set(id, el);
+    else itemRefs.current.delete(id);
+  }, []);
+
   return (
     <div
       ref={containerRef}
-      className="relative grid grid-cols-2 gap-1 overflow-auto p-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 select-none"
+      className="relative grid auto-rows-max content-start grid-cols-2 gap-1 overflow-auto p-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 select-none"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
-      onPointerLeave={handlePointerUp}
+      onPointerCancel={() => {
+        dragStart.current = null;
+        dragShift.current = false;
+        isDragging.current = false;
+        setDragRect(null);
+      }}
+      onLostPointerCapture={() => {
+        dragStart.current = null;
+        isDragging.current = false;
+        setDragRect(null);
+      }}
     >
       {images.map((img, index) => (
-        <GridItem
-          key={img.id}
-          image={img}
-          index={index}
-          isSelected={selected.has(img.id)}
-          onToggleSelect={() => onToggleSelect(img.id)}
-          onOpenReels={() => onOpenReels(index)}
-          itemRef={(el) => {
-            if (el) itemRefs.current.set(img.id, el);
-            else itemRefs.current.delete(img.id);
-          }}
-          selectMode={selectMode}
-          selection={guestSelections?.get(img.id)}
-        />
+        <Fragment key={img.id}>
+          {groupByDate &&
+            (index === 0 ||
+              captureDay(img) !== captureDay(images[index - 1])) && (
+              <h3 className="col-span-full px-2 py-3 text-sm font-semibold">
+                {captureDay(img)}
+              </h3>
+            )}
+          <GridItem
+            key={img.id}
+            image={img}
+            index={index}
+            isSelected={selected.has(img.id)}
+            onToggleSelect={onToggleSelect}
+            onOpenReels={onOpenReels}
+            registerItem={registerItem}
+            selectMode={selectMode}
+            selection={guestSelections?.get(img.id)}
+            onUpdateSelection={onUpdateSelection}
+            readOnly={readOnly}
+          />
+        </Fragment>
       ))}
 
       {hasNextPage && (
@@ -249,22 +295,34 @@ interface GridItemProps {
   image: DriveImage;
   index: number;
   isSelected: boolean;
-  onToggleSelect: () => void;
-  onOpenReels: () => void;
-  itemRef: (el: HTMLDivElement | null) => void;
+  onToggleSelect: (id: string) => void;
+  onOpenReels: (index: number) => void;
+  registerItem: (id: string, el: HTMLDivElement | null) => void;
   selectMode?: boolean;
   selection?: GuestSelection;
+  onUpdateSelection?: (
+    image: DriveImage,
+    patch: Partial<GuestSelection>,
+  ) => void;
+  readOnly?: boolean;
 }
 
-function GridItem({
+const GridItem = memo(function GridItem({
   image,
+  index,
   isSelected,
   onToggleSelect,
   onOpenReels,
-  itemRef,
+  registerItem,
   selectMode = false,
   selection,
+  onUpdateSelection,
+  readOnly,
 }: GridItemProps) {
+  const itemRef = useCallback(
+    (el: HTMLDivElement | null) => registerItem(image.id, el),
+    [image.id, registerItem],
+  );
   return (
     <div
       ref={itemRef}
@@ -273,43 +331,45 @@ function GridItem({
       {/* 이미지 자체를 버튼으로 감싸 키보드 접근성 확보 (Enter/Space 로 릴스 열림) */}
       <button
         type="button"
-        onClick={onOpenReels}
+        onClick={() => onOpenReels(index)}
+        data-file-id={image.id}
         aria-label={`${image.name} 크게 보기`}
         className="block h-full w-full"
       >
-        {/* a11y: 부모 button 의 aria-label 이 이미지 이름을 제공하므로 img alt 는 빈 문자열로 두어 SR 중복 발화를 방지 */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
+        <ImagePreview
+          key={image.thumbnailUrl + image.fullUrl}
           src={image.thumbnailUrl}
+          fallbackSrc={image.fullUrl}
           alt=""
-          className="h-full w-full object-cover transition-transform group-hover:scale-105 cursor-pointer"
-          loading="lazy"
-          draggable={false}
+          lazy
+          className="h-full w-full object-cover transition-transform motion-safe:group-hover:scale-105 cursor-pointer"
         />
       </button>
 
-      {selectMode ? (
-        // 셀렉 모드: 좋아요/별점 뱃지 (읽기 전용 — 편집은 릴스에서)
-        <SelectionBadges selection={selection} fileName={image.name} />
-      ) : (
-        // 일반 모드: 다운로드용 선택 체크박스
+      {
         <button
           type="button"
           role="checkbox"
           aria-checked={isSelected}
           onClick={(e) => {
             e.stopPropagation();
-            onToggleSelect();
+            onToggleSelect(image.id);
           }}
           aria-label={`${image.name} 선택`}
-          className={`absolute left-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full border-2 transition-all ${
+          className={`absolute left-1.5 top-1.5 flex h-11 w-11 items-center justify-center rounded-full border-2 transition-all ${
             isSelected
               ? "border-blue-500 bg-blue-500 text-white"
               : "border-white bg-black/30 text-transparent group-hover:text-white"
           }`}
         >
           {isSelected && (
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 12 12"
+              fill="currentColor"
+              aria-hidden="true"
+            >
               <path
                 d="M10 3L5 8.5 2 5.5"
                 stroke="currentColor"
@@ -321,51 +381,45 @@ function GridItem({
             </svg>
           )}
         </button>
+      }
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-black/60 px-2 py-1 text-xs text-white">
+        <span className="block truncate">{image.name}</span>
+      </div>
+      {selectMode && (
+        <fieldset
+          disabled={readOnly}
+          className="absolute right-1 top-1 flex flex-col items-end gap-1 disabled:opacity-60"
+        >
+          <button
+            type="button"
+            aria-label={`${image.name} ${selection?.liked ? "좋아요 해제" : "좋아요"}`}
+            aria-pressed={selection?.liked ?? false}
+            onClick={() =>
+              onUpdateSelection?.(image, { liked: !selection?.liked })
+            }
+            className="flex min-h-11 min-w-11 items-center justify-center rounded bg-black/70 px-2 text-white"
+          >
+            {selection?.liked ? "♥" : "♡"}
+          </button>
+          <select
+            aria-label={`${image.name} 별점 선택`}
+            value={selection?.rating ?? ""}
+            onChange={(e) =>
+              onUpdateSelection?.(image, {
+                rating: e.target.value ? Number(e.target.value) : null,
+              })
+            }
+            className="min-h-11 rounded bg-black/70 px-1 text-sm text-white"
+          >
+            <option value="">별점 없음</option>
+            {[1, 2, 3, 4, 5].map((n) => (
+              <option key={n} value={n}>
+                ★ {n}
+              </option>
+            ))}
+          </select>
+        </fieldset>
       )}
     </div>
   );
-}
-
-interface SelectionBadgesProps {
-  selection: GuestSelection | undefined;
-  fileName: string;
-}
-
-/**
- * 셀렉 모드 그리드 뱃지 — 좋아요(♡) 와 별점(★N) 을 좌상/우상 코너에 표시.
- * 클릭은 부모 버튼(이미지) 으로 propagate 되어 릴스가 열린다.
- */
-function SelectionBadges({ selection, fileName }: SelectionBadgesProps) {
-  const liked = selection?.liked ?? false;
-  const rating = selection?.rating ?? null;
-
-  return (
-    <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between p-1.5">
-      {/* 좋아요 */}
-      <span
-        className={`flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-xs font-semibold shadow ${
-          liked ? "bg-red-500 text-white" : "bg-black/40 text-white/60"
-        }`}
-        aria-label={liked ? `${fileName} 좋아요` : `${fileName} 좋아요 미부여`}
-      >
-        ♡
-      </span>
-      {/* 별점 */}
-      {rating !== null ? (
-        <span
-          className="flex h-6 min-w-6 items-center justify-center rounded-full bg-yellow-400 px-1.5 text-xs font-semibold text-black shadow"
-          aria-label={`${fileName} 별점 ${rating}점`}
-        >
-          ★{rating}
-        </span>
-      ) : (
-        <span
-          className="flex h-6 min-w-6 items-center justify-center rounded-full bg-black/40 px-1.5 text-xs font-semibold text-white/60 shadow"
-          aria-label={`${fileName} 별점 미부여`}
-        >
-          ★
-        </span>
-      )}
-    </div>
-  );
-}
+});

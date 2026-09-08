@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   description: "snap-share 의 개인정보 수집/이용 및 이용약관",
 };
 
-const EFFECTIVE_DATE = "2026-05-08";
+const EFFECTIVE_DATE = "2026-09-08";
 const SERVICE_NAME = "snap-share";
 const OPERATOR = "snap-share 운영자";
 const CONTACT_EMAIL = "alex108902@naver.com";
@@ -74,16 +74,16 @@ export default function PolicyPage() {
               <strong>Google 계정 식별 정보</strong>: Google OAuth 로그인 시 사용자의 이메일 주소, 이름, 프로필 이미지 URL, Google 사용자 ID
             </li>
             <li>
-              <strong>Google OAuth 토큰</strong>: 사용자 식별(<code>openid</code>, <code>email</code>, <code>profile</code>) 용도로만 사용되며 Drive 접근 권한은 요청하지 않습니다.
+              <strong>Google OAuth 토큰</strong>: 기본 로그인은 사용자 식별(<code>openid</code>, <code>email</code>, <code>profile</code>) 권한만 사용하고 로그인 토큰을 보관하지 않습니다. 사용자가 비공개 Drive 연결을 선택한 경우에만 별도의 파일 읽기 권한(<code>drive.readonly</code>)을 요청하고 액세스·리프레시 토큰을 암호화해 보관합니다.
             </li>
             <li>
-              <strong>서비스 이용 정보</strong>: 사용자가 등록한 프로젝트(제목, Drive 폴더 ID, 공유 모드), 발급한 공유 코드(코드 값, 메모, 만료일)
+              <strong>서비스 이용 정보</strong>: 사용자가 등록한 프로젝트(제목, Drive 폴더 ID, 공유 모드), 발급한 공유 코드(코드 값, 수신자 메모, 만료일, 입장 횟수, 다운로드·평가 제한), 구성원 권한과 즐겨찾기, 파일별 좋아요·별점·제출 상태
             </li>
             <li>
-              <strong>세션 쿠키</strong>: 인증된 사용자의 NextAuth 세션 쿠키, 게스트의 공유 코드 검증 쿠키(<code>snapshare_guest_*</code>)
+              <strong>세션 쿠키</strong>: 인증된 사용자의 로그인 세션 쿠키, 게스트의 공유 코드 검증 쿠키(<code>snapshare_guest_*</code>)
             </li>
             <li>
-              <strong>접속 로그</strong>: IP 주소, User-Agent, 요청 시각 (서버 운영 및 보안 모니터링 목적)
+              <strong>기기·활동 기록</strong>: 기기를 구분하기 위한 브라우저 정보(User-Agent), 세션 생성·최근 활동·만료·회수 시각, 코드별 최근 활동·평가 변경·제출 이력 및 알림 설정. 이 기능은 IP 주소를 수집하지 않습니다.
             </li>
           </ul>
 
@@ -93,7 +93,7 @@ export default function PolicyPage() {
           <ul className="mt-2 list-disc space-y-1 pl-6 leading-relaxed">
             <li>사용자 인증 및 로그인 세션 관리</li>
             <li>
-              사용자 본인의 Google Drive 폴더에서 이미지 메타데이터 조회 및 다운로드 매개(프록시)
+              사용자가 등록한 Google Drive 폴더와 하위 미디어의 메타데이터 조회·미리보기·다운로드 매개(프록시), 평가 결과와 변경 이력 제공
             </li>
             <li>프로젝트 및 공유 코드 발급/관리</li>
             <li>게스트의 공유 코드 검증 및 단기 게스트 세션 발급</li>
@@ -108,16 +108,16 @@ export default function PolicyPage() {
           </p>
           <ul className="mt-2 list-disc space-y-1 pl-6 leading-relaxed">
             <li>
-서비스는 사용자의 Drive 데이터에 OAuth 권한으로 접근하지 않습니다. 사용자가 &lsquo;링크가 있는 모든 사용자&rsquo; 로 공유한 폴더에 한해 공개 Drive API 로 이미지 메타데이터를 조회·매개하며, 그 외 용도로는 사용하지 않습니다.
+공개 링크 폴더는 API key로 읽습니다. 사용자가 비공개 연결을 선택하고 Google에서 별도로 동의하면 OAuth 읽기 권한으로 등록한 프로젝트 폴더와 그 하위 미디어를 조회합니다. 연결한 계정의 다른 폴더를 게스트에게 제공하지 않으며 Drive 파일을 수정하거나 업로드하지 않습니다.
             </li>
             <li>
-              Drive 데이터는 사용자 브라우저로 직접 또는 서버를 통한 단기 프록시 형태로 전달되며, 운영자가 별도로 저장하거나 분석하지 않습니다.
+              원본 파일은 브라우저로 전달하며 서버에 파일 사본을 보관하지 않습니다. 평가 기능을 위해 파일 ID·이름·폴더 경로와 좋아요·별점·변경 시각을 저장합니다.
             </li>
             <li>
               Drive 데이터는 광고 등 마케팅 목적, AI 학습, 또는 외부 제3자에게 양도/판매되지 않습니다.
             </li>
             <li>
-              사용자가 Google 계정에서 권한을 철회하면 서비스는 더 이상 해당 사용자의 Drive 데이터에 접근할 수 없습니다.
+              서비스의 새 접근은 코드 회수·공유 일시 중지·보관·휴지통 이동으로 중지할 수 있습니다. 비공개 연결은 계정 화면에서 해제할 수 있습니다. Drive 자체의 공개 링크나 Google 앱 동의는 Google 계정 설정에서 별도로 관리하세요. 이미 내려받은 파일과 미리보기는 회수되지 않습니다.
             </li>
           </ul>
 
@@ -129,16 +129,16 @@ export default function PolicyPage() {
               <strong>회원 정보</strong>: 회원 탈퇴 시 즉시 삭제. 단, 관련 법령상 의무 보관 기간이 있는 경우 그 기간 동안만 보관 후 파기
             </li>
             <li>
-              <strong>Google 액세스/리프레시 토큰</strong>: 사용자가 권한을 철회하거나 회원을 탈퇴하면 즉시 삭제
+              <strong>비공개 Drive 토큰</strong>: 앱의 Drive 연결 해제 또는 회원 탈퇴 시 삭제. Google에서만 권한을 철회하면 다음 접근이 실패하며, 앱에서 연결 해제하면 저장된 토큰도 삭제됩니다.
             </li>
             <li>
-              <strong>프로젝트 / 공유 코드</strong>: 사용자가 직접 삭제할 때까지 보관. 회원 탈퇴 시 cascade 로 일괄 삭제
+              <strong>프로젝트·코드·평가·변경 이력</strong>: 보관함·휴지통에서는 복원을 위해 기록을 유지합니다. 폴더 교체 시 평가 초기화를 선택하면 현재 평가가 삭제되고 변경 이력은 남습니다. 계정 탈퇴 시 소유 프로젝트와 관련 기록을 삭제합니다.
             </li>
             <li>
               <strong>게스트 세션 쿠키</strong>: 발급 후 24시간 이내 자동 만료
             </li>
             <li>
-              <strong>접속 로그</strong>: 최대 90일 보관 후 자동 삭제
+              <strong>기기 세션 기록</strong>: 로그아웃하면 세션을 회수하며 최근 기기 목록에는 활성 세션만 표시합니다. 회수·만료된 기기 기록은 계정 삭제 시 함께 삭제합니다.
             </li>
           </ul>
 
@@ -171,7 +171,7 @@ export default function PolicyPage() {
             </li>
           </ul>
           <p className="mt-2 leading-relaxed">
-            요청은 아래 연락처로 보내주시면 합리적 기간 내에 처리해 드립니다.
+            <Link href="/account" className="underline">계정 관리</Link>에서 데이터 내보내기·탈퇴·기기 로그아웃·Drive 연결 해제를 직접 할 수 있습니다. 그 밖의 요청은 아래 연락처로 보내주세요.
           </p>
 
           <h3 className="mt-8 text-lg font-semibold text-zinc-900 dark:text-zinc-50">
@@ -180,8 +180,8 @@ export default function PolicyPage() {
           <ul className="mt-2 list-disc space-y-1 pl-6 leading-relaxed">
             <li>전 구간 HTTPS 통신</li>
             <li>세션 쿠키는 HttpOnly + Secure + SameSite 속성 적용</li>
-            <li>비밀 키와 토큰은 환경변수로 분리 보관</li>
-            <li>관리자 외 인원의 데이터 접근 제한</li>
+            <li>비밀 키는 환경변수로 분리하고 비공개 Drive 토큰은 암호화해 데이터베이스에 보관</li>
+            <li>소유자·공동 관리자·결과 열람자·게스트의 권한을 구분하고 요청마다 접근 가능 여부 확인</li>
           </ul>
 
           <h3 className="mt-8 text-lg font-semibold text-zinc-900 dark:text-zinc-50">
@@ -275,7 +275,7 @@ export default function PolicyPage() {
             제7조 (게스트 이용)
           </h3>
           <p className="mt-2 leading-relaxed">
-            게스트는 유효한 공유 코드를 입력해야만 해당 프로젝트의 이미지를 열람·다운로드할 수 있습니다. 코드의 만료 또는 회원의 코드 회수 시 게스트의 접근 권한도 함께 종료됩니다. 게스트의 사용 행위에 대한 1차 책임은 코드를 발급한 회원에게 있습니다.
+            게스트는 유효한 공유 코드로 해당 프로젝트의 미디어를 열람하고 코드 정책에 따라 평가·다운로드할 수 있습니다. 같은 코드를 함께 사용하면 평가 상태도 공유됩니다. 최종 제출 또는 마감 이후에는 평가가 잠기며 관리자가 재개할 수 있습니다. 코드의 만료 또는 회원의 코드 회수 시 게스트의 접근 권한도 함께 종료됩니다. 게스트의 사용 행위에 대한 1차 책임은 코드를 발급한 회원에게 있습니다.
           </p>
 
           <h3 className="mt-6 text-lg font-semibold text-zinc-900 dark:text-zinc-50">

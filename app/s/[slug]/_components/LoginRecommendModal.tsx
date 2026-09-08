@@ -8,19 +8,17 @@ const DISMISSED_KEY = "snapshare_login_dismissed";
 
 function isDismissed(): boolean {
   if (typeof window === "undefined") return false;
-  return !!localStorage.getItem(DISMISSED_KEY);
+  try { return !!localStorage.getItem(DISMISSED_KEY); } catch { return false; }
 }
 
 export function LoginRecommendModal() {
-  // lazy initializer 로 초기 상태 결정 — useEffect + setState 패턴 사용 시
-  // SSR 은 false, hydration 은 실제 값으로 다르게 계산되어 React 19 hydration 경고가 발생.
-  // lazy initializer 는 클라이언트에서만 실행되므로 이 컴포넌트가 "use client"로 선언된 경우 안전.
+  // Mounted after the client fetches gallery access. Storage is optional.
   const [isVisible, setIsVisible] = useState(() => !isDismissed());
   const [dontShowAgain, setDontShowAgain] = useState(false);
 
   const handleDismiss = useCallback(() => {
     if (dontShowAgain) {
-      localStorage.setItem(DISMISSED_KEY, "1");
+      try { localStorage.setItem(DISMISSED_KEY, "1"); } catch { /* Storage is optional. */ }
     }
     setIsVisible(false);
   }, [dontShowAgain]);

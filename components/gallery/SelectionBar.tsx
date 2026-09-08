@@ -1,10 +1,13 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { DownloadDialog } from "./DownloadDialog";
+import type { DriveImage } from "@/types/drive";
+import dynamic from "next/dynamic";
+const DownloadDialog = dynamic(() => import("./DownloadDialog").then((m) => m.DownloadDialog));
 
 interface SelectionBarProps {
   selectedIds: string[];
+ images?: DriveImage[];
   totalCount: number;
   rawEndpointBase: string;
   onSelectAll: () => void;
@@ -12,7 +15,7 @@ interface SelectionBarProps {
 }
 
 export function SelectionBar({
-  selectedIds,
+  selectedIds, images,
   totalCount,
   rawEndpointBase,
   onSelectAll,
@@ -24,7 +27,7 @@ export function SelectionBar({
 
   return (
     <>
-      <div className="flex items-center justify-between border-t border-zinc-200 bg-white px-4 py-3 shadow-lg dark:border-zinc-800 dark:bg-zinc-950">
+      <div className="flex flex-wrap gap-3 items-center justify-between border-t border-zinc-200 bg-white px-4 py-3 shadow-lg dark:border-zinc-800 dark:bg-zinc-950">
         <div className="flex items-center gap-3">
           <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
             {selectedIds.length}개 선택됨
@@ -33,7 +36,7 @@ export function SelectionBar({
             onClick={onSelectAll}
             className="text-xs text-blue-600 hover:underline"
           >
-            전체 선택 ({totalCount})
+            불러온 {totalCount}개 선택
           </button>
           <button
             onClick={onClear}
@@ -54,6 +57,7 @@ export function SelectionBar({
       {isDialogOpen && (
         <DownloadDialog
           selectedIds={selectedIds}
+ images={images}
           rawEndpointBase={rawEndpointBase}
           onClose={() => setIsDialogOpen(false)}
           triggerRef={downloadButtonRef}

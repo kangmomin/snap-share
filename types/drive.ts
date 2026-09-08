@@ -9,9 +9,17 @@ export interface DriveImage {
   thumbnailUrl: string;
   /** 릴스용 썸네일 (~1600px) */
   fullUrl: string;
+  size?: string;
+  capturedAt?: string;
+  modifiedTime?: string;
+  folderPath?: string;
+  rawUrl?: string;
+  previewUrl?: string;
 }
 
 export interface ListImagesResult {
   images: DriveImage[];
   nextPageToken: string | null;
+  folders?: DriveImage[];
+  breadcrumbs?: { id: string; name: string; path: string }[];
 }

@@ -1,13 +1,17 @@
 import type { NextConfig } from "next";
+import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 
-const nextConfig: NextConfig = {
-  // Go 서버가 out/ 을 서빙하는 static export 구조.
-  // 동적 라우트는 __shell placeholder 를 생성하고 Go 가 rewrite 한다.
-  output: "export",
-  // 기본 이미지 로더는 Node 서버가 필요하므로 export 에서 비활성화
-  images: { unoptimized: true },
-  // trailingSlash 는 기본값(false) 유지 — 산출물이 <route>.html 형태가 되어
-  // Go 의 파일 매핑 규칙(webfs)과 1:1 로 대응된다.
-};
-
-export default nextConfig;
+export default function nextConfig(phase: string): NextConfig {
+  const development = phase === PHASE_DEVELOPMENT_SERVER;
+  return {
+    // Production remains a static export served by Go; development proxies the API.
+    output: development ? undefined : "export",
+    images: { unoptimized: true },
+    ...(development ? {
+      rewrites: async () => [{
+        source: "/api/:path*",
+        destination: `${process.env.DEV_API_ORIGIN ?? "http://127.0.0.1:3001"}/api/:path*`,
+      }],
+    } : {}),
+  };
+}

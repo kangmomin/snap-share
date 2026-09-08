@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useModalA11y } from "@/lib/use-modal-a11y";
 import { apiFetch } from "@/lib/api/client";
+import { localDateTime } from "@/lib/datetime";
 
 export interface ShareCode {
   id: string;
@@ -12,328 +13,521 @@ export interface ShareCode {
   expiresAt: string | null;
   createdAt: string;
   revokedAt: string | null;
+  allowDownload?: boolean | null;
+  maxUses?: number | null;
+  useCount?: number;
+  maxSelections?: number | null;
+  submittedAt?: string | null;
+  lastActiveAt?: string | null;
+  selectionCount?: number;
 }
-
 interface Project {
   id: string;
   slug: string;
 }
 
-interface ShareCodesSectionProps {
-  project: Project;
-  /** 부모의 ["project-codes", id] 쿼리 데이터 — 변경은 invalidate 로 반영된다 */
-  codes: ShareCode[];
-}
-
-interface IssueCodeDialogProps {
-  memo: string;
-  setMemo: (v: string) => void;
-  expiresAt: string;
-  setExpiresAt: (v: string) => void;
-  isPermanent: boolean;
-  setIsPermanent: (v: boolean) => void;
-  isIssuing: boolean;
-  issueError: string | null;
-  onCancel: () => void;
-  onSubmit: () => void;
-  triggerRef: React.RefObject<HTMLButtonElement | null>;
-}
-
-/**
- * 코드 발급 모달 — useModalA11y 호출을 hook 일관성 위해 별도 컴포넌트로 분리.
- * 모달이 마운트된 동안만 hook 이 살아있도록 보장.
- */
-function IssueCodeDialog({
-  memo,
-  setMemo,
-  expiresAt,
-  setExpiresAt,
-  isPermanent,
-  setIsPermanent,
-  isIssuing,
-  issueError,
-  onCancel,
-  onSubmit,
+function CodeEditor({
+  projectId,
+  initial,
+  batch,
+  onClose,
   triggerRef,
-}: IssueCodeDialogProps) {
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useModalA11y({ ref: dialogRef, onClose: onCancel, triggerRef });
-
+}: {
+  projectId: string;
+  initial?: ShareCode;
+  batch: boolean;
+  onClose: () => void;
+  triggerRef: React.RefObject<HTMLButtonElement | null>;
+}) {
+  const queryClient = useQueryClient();
+  const ref = useRef<HTMLFormElement>(null);
+  const [memo, setMemo] = useState(initial?.memo ?? "");
+  const [expiry, setExpiry] = useState(localDateTime(initial?.expiresAt));
+  const [permanent, setPermanent] = useState(!initial?.expiresAt);
+  const [download, setDownload] = useState(
+    initial?.allowDownload == null
+      ? "default"
+      : initial.allowDownload
+        ? "yes"
+        : "no",
+  );
+  const [uses, setUses] = useState(initial?.maxUses?.toString() ?? "");
+  const [limit, setLimit] = useState(initial?.maxSelections?.toString() ?? "");
+  const save = useMutation({
+    mutationFn: async () => {
+      if (!permanent && (!expiry || Date.parse(expiry) <= Date.now()))
+        throw new Error("만료일은 현재보다 이후여야 합니다.");
+      const recipients = memo
+        .split("\n")
+        .map((name) => name.trim())
+        .filter(Boolean);
+      if (batch && (recipients.length < 1 || recipients.length > 50))
+        throw new Error("수신자는 1~50명까지 입력해 주세요.");
+      const payload = {
+        memo: memo.trim() || null,
+        recipients: batch ? recipients : undefined,
+        expiresAt: permanent ? null : new Date(expiry).toISOString(),
+        allowDownload: download === "default" ? null : download === "yes",
+        maxUses: uses ? Number(uses) : null,
+        maxSelections: limit ? Number(limit) : null,
+      };
+      return apiFetch(
+        `/api/projects/${projectId}/codes${initial ? `/${initial.id}` : batch ? "/batch" : ""}`,
+        {
+          method: initial ? "PATCH" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        },
+      );
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ["project-codes", projectId],
+      });
+      void queryClient.invalidateQueries({ queryKey: ["projects"] });
+      onClose();
+    },
+  });
+  const close = useCallback(() => {
+    if (!save.isPending) onClose();
+  }, [onClose, save.isPending]);
+  useModalA11y({ ref, onClose: close, triggerRef });
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/50" onClick={onCancel} />
-      <div
-        ref={dialogRef}
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <form
+        ref={ref}
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
-        aria-labelledby="issue-code-title"
-        className="relative rounded-xl bg-white p-6 shadow-xl dark:bg-zinc-900 w-full max-w-sm mx-4 outline-none"
+        aria-label={initial ? "공유 코드 편집" : "새 공유 코드 발급"}
+        onSubmit={(e) => {
+          e.preventDefault();
+          save.mutate();
+        }}
+        className="max-h-[90vh] w-full max-w-md space-y-4 overflow-auto rounded-xl bg-white p-6 dark:bg-zinc-900"
       >
-        <h3 id="issue-code-title" className="mb-4 font-semibold text-zinc-900 dark:text-zinc-50">새 공유 코드 발급</h3>
-
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="issue-code-memo" className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
-              메모 (선택)
-            </label>
-            <input
-              id="issue-code-memo"
-              type="text"
+        <h3 className="font-semibold">
+          {initial
+            ? "공유 코드 편집"
+            : batch
+              ? "수신자별 코드 일괄 발급"
+              : "새 공유 코드 발급"}
+        </h3>
+        <label className="block text-sm">
+          {batch ? "수신자 이름 (한 줄에 한 명)" : "메모 (선택)"}
+          {batch ? (
+            <textarea
               value={memo}
               onChange={(e) => setMemo(e.target.value)}
-              placeholder="예: 친구 공유용"
-              className="rounded-lg border border-zinc-300 px-4 py-2 text-sm outline-none focus:border-blue-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+              rows={4}
+              required
+              className="mt-1 w-full rounded border bg-transparent p-2"
             />
-          </div>
-
-          <fieldset className="flex flex-col gap-2">
-            <legend className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
-              만료일
-            </legend>
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={isPermanent}
-                onChange={(e) => setIsPermanent(e.target.checked)}
-              />
-              영구 (만료 없음)
-            </label>
-            {!isPermanent && (
-              <input
-                type="datetime-local"
-                aria-label="만료 일시"
-                value={expiresAt}
-                onChange={(e) => setExpiresAt(e.target.value)}
-                className="rounded-lg border border-zinc-300 px-4 py-2 text-sm outline-none focus:border-blue-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
-              />
-            )}
-          </fieldset>
-        </div>
-
-        {issueError && (
-          <p role="alert" className="mt-3 text-sm text-red-500">
-            {issueError}
+          ) : (
+            <input
+              value={memo}
+              onChange={(e) => setMemo(e.target.value)}
+              maxLength={120}
+              className="mt-1 min-h-11 w-full rounded border bg-transparent p-2"
+            />
+          )}
+        </label>
+        <label className="flex min-h-11 items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={permanent}
+            onChange={(e) => setPermanent(e.target.checked)}
+          />
+          영구 (만료 없음)
+        </label>
+        {!permanent && (
+          <input
+            type="datetime-local"
+            aria-label="만료 일시"
+            required
+            value={expiry}
+            onChange={(e) => setExpiry(e.target.value)}
+            className="min-h-11 w-full rounded border bg-transparent p-2"
+          />
+        )}
+        <label className="block text-sm">
+          원본 다운로드
+          <select
+            aria-label="원본 다운로드"
+            value={download}
+            onChange={(e) => setDownload(e.target.value)}
+            className="mt-1 min-h-11 w-full rounded border bg-transparent p-2"
+          >
+            <option value="default">프로젝트 용도에 따름</option>
+            <option value="yes">허용</option>
+            <option value="no">차단</option>
+          </select>
+        </label>
+        <label className="block text-sm">
+          최대 입장 횟수 (비우면 무제한)
+          <input
+            type="number"
+            min={1}
+            max={1000000}
+            value={uses}
+            onChange={(e) => setUses(e.target.value)}
+            className="mt-1 min-h-11 w-full rounded border bg-transparent p-2"
+          />
+        </label>
+        <p className="text-xs text-zinc-500">
+          새 브라우저에서 코드 인증에 성공할 때 차감합니다. 이미 입장한 세션은
+          횟수를 추가로 사용하지 않습니다.
+        </p>
+        <label className="block text-sm">
+          평가 가능 파일 수 (비우면 무제한)
+          <input
+            type="number"
+            min={1}
+            max={1000000}
+            value={limit}
+            onChange={(e) => setLimit(e.target.value)}
+            className="mt-1 min-h-11 w-full rounded border bg-transparent p-2"
+          />
+        </label>
+        {save.isError && (
+          <p role="alert" className="text-sm text-red-600">
+            {save.error.message}
           </p>
         )}
-
-        <div className="mt-5 flex gap-3">
+        <div className="flex gap-3">
           <button
             type="button"
-            onClick={onCancel}
-            className="flex-1 rounded-full border border-zinc-300 py-2 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300"
+            disabled={save.isPending}
+            onClick={close}
+            className="min-h-11 flex-1 rounded border"
           >
             취소
           </button>
           <button
-            type="button"
-            onClick={onSubmit}
-            disabled={isIssuing}
-            className="flex-1 rounded-full bg-blue-600 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+            disabled={save.isPending}
+            className="min-h-11 flex-1 rounded bg-blue-600 text-white disabled:opacity-50"
           >
-            {isIssuing ? "발급 중..." : "발급"}
+            {save.isPending ? "처리 중…" : initial ? "저장" : "발급"}
           </button>
         </div>
-      </div>
+      </form>
     </div>
   );
 }
 
-function getCodeStatus(code: ShareCode): "active" | "expired" | "revoked" {
-  if (code.revokedAt) return "revoked";
-  if (code.expiresAt && new Date(code.expiresAt) < new Date()) return "expired";
-  return "active";
-}
-
-function buildShareUrl(slug: string, code: string): string {
-  const base = typeof window !== "undefined" ? window.location.origin : "";
-  return `${base}/s/${slug}?code=${code}`;
-}
-
-export function ShareCodesSection({ project, codes }: ShareCodesSectionProps) {
-  const queryClient = useQueryClient();
-  const [showIssueModal, setShowIssueModal] = useState(false);
-  const [isIssuing, setIsIssuing] = useState(false);
-  const [memo, setMemo] = useState("");
-  const [expiresAt, setExpiresAt] = useState("");
-  const [isPermanent, setIsPermanent] = useState(true);
-  const [copied, setCopied] = useState<string | null>(null);
-  // 에러 노출 — convention §3.2: 에러 상태를 명시적으로 처리. 발급/취소/복사 실패 시 인라인 표기.
-  const [issueError, setIssueError] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-  // a11y: 모달 닫힘 시 포커스를 복귀시킬 발급 트리거 버튼 ref
-  const issueTriggerRef = useRef<HTMLButtonElement>(null);
-
-  const closeIssueModal = useCallback(() => {
-    setShowIssueModal(false);
-    setIssueError(null);
-  }, []);
-
-  async function handleIssue() {
-    if (!isPermanent && !expiresAt) {
-      setIssueError("만료일을 선택하거나 '영구 (만료 없음)' 를 체크해 주세요.");
+function ShareLink({ url, onClose }: { url: string; onClose: () => void }) {
+  const [qr, setQR] = useState("");
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    let active = true;
+    void import("qrcode")
+      .then((m) => m.toDataURL(url, { width: 240, margin: 4 }))
+      .then((value) => {
+        if (active) setQR(value);
+      })
+      .catch(() => {
+        if (active)
+          setMessage("QR을 만들지 못했습니다. 아래 링크를 복사해 주세요.");
+      });
+    return () => {
+      active = false;
+    };
+  }, [url]);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      setMessage("링크가 복사되었습니다.");
+    } catch {
+      setMessage("아래 링크를 선택해 직접 복사해 주세요.");
+    }
+  }
+  async function share() {
+    if (!navigator.share) {
+      await copy();
       return;
     }
-    setIsIssuing(true);
-    setIssueError(null);
     try {
-      // datetime-local 값은 "YYYY-MM-DDTHH:mm" 형식 (timezone 없음).
-      // zod z.string().datetime() 은 ISO 8601 with timezone 을 요구하므로 변환 필요.
-      const expiresAtIso =
-        !isPermanent && expiresAt
-          ? new Date(expiresAt).toISOString()
-          : null;
-
-      await apiFetch(`/api/projects/${project.id}/codes`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          memo: memo || undefined,
-          expiresAt: expiresAtIso,
-        }),
-      });
-      setShowIssueModal(false);
-      setMemo("");
-      setExpiresAt("");
-      setIsPermanent(true);
-      await queryClient.invalidateQueries({
-        queryKey: ["project-codes", project.id],
-      });
+      await navigator.share({ title: "snap-share 갤러리", url });
     } catch (err) {
-      setIssueError(err instanceof Error ? err.message : "코드 발급 실패");
-    } finally {
-      setIsIssuing(false);
+      if (!(err instanceof DOMException && err.name === "AbortError"))
+        setMessage("공유하지 못했습니다. 링크를 직접 복사해 주세요.");
     }
   }
-
-  async function handleRevoke(codeId: string) {
-    setActionError(null);
-    try {
-      await apiFetch(`/api/projects/${project.id}/codes/${codeId}`, {
-        method: "DELETE",
-      });
-      await queryClient.invalidateQueries({
-        queryKey: ["project-codes", project.id],
-      });
-    } catch {
-      setActionError("코드 취소 실패");
-    }
-  }
-
-  async function copyToClipboard(text: string, id: string) {
-    setActionError(null);
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(id);
-      setTimeout(() => setCopied(null), 2000);
-    } catch {
-      // 보안 정책(secure context 미충족)이나 권한 거부 등으로 clipboard 실패 시 사용자에게 노출
-      setActionError("클립보드 복사 실패 — 브라우저 권한을 확인해 주세요.");
-    }
-  }
-
   return (
-    <section className="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-      <div className="mb-4 flex items-center justify-between">
-        <h2 className="font-semibold text-zinc-900 dark:text-zinc-50">공유 코드</h2>
+    <div className="rounded-lg border p-4 text-sm">
+      {qr && (
+        // Locally generated data URL; no remote image optimization is needed.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={qr}
+          width={240}
+          height={240}
+          alt="갤러리 공유 QR 코드"
+          className="mx-auto"
+        />
+      )}
+      <input
+        aria-label="직접 복사할 공유 링크"
+        readOnly
+        value={url}
+        onFocus={(e) => e.currentTarget.select()}
+        className="min-h-11 w-full rounded border bg-transparent px-2"
+      />
+      <div className="flex flex-wrap gap-2">
+        <button className="min-h-11 px-2 underline" onClick={() => void copy()}>
+          링크 복사
+        </button>
         <button
-          ref={issueTriggerRef}
-          type="button"
-          onClick={() => setShowIssueModal(true)}
-          className="rounded-full bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 transition-colors"
+          className="min-h-11 px-2 underline"
+          onClick={() => void share()}
         >
-          + 새 코드 발급
+          기기에서 공유
+        </button>
+        <button className="min-h-11 px-2" onClick={onClose}>
+          공유 닫기
         </button>
       </div>
+      <p role="status">{message}</p>
+    </div>
+  );
+}
 
-      {actionError && (
-        <p role="alert" className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600 dark:bg-red-900/20 dark:text-red-400">
-          {actionError}
+export function ShareCodesSection({
+  project,
+  codes,
+}: {
+  project: Project;
+  codes: ShareCode[];
+}) {
+  const queryClient = useQueryClient();
+  const [editor, setEditor] = useState<{
+    initial?: ShareCode;
+    batch: boolean;
+  }>();
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [shareId, setShareId] = useState<string>();
+  const [copied, setCopied] = useState<string>();
+  const [actionError, setActionError] = useState<string>();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [clock, setClock] = useState(() => Date.now());
+  useEffect(() => {
+    const upcoming = codes.flatMap((code) =>
+      !code.revokedAt && code.expiresAt && Date.parse(code.expiresAt) > clock
+        ? [Date.parse(code.expiresAt)]
+        : [],
+    );
+    if (!upcoming.length) return;
+    const timer = setTimeout(
+      () => setClock(Date.now()),
+      Math.min(
+        2_147_483_647,
+        Math.max(0, Math.min(...upcoming) - Date.now() + 1),
+      ),
+    );
+    return () => clearTimeout(timer);
+  }, [codes, clock]);
+  const closeEditor = useCallback(() => setEditor(undefined), []);
+  const action = useMutation({
+    mutationFn: ({
+      path,
+      method,
+      body,
+    }: {
+      path: string;
+      method: string;
+      body?: unknown;
+    }) =>
+      apiFetch(`/api/projects/${project.id}/codes${path}`, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      }),
+    onSuccess: async () => {
+      setSelected(new Set());
+      await queryClient.invalidateQueries({
+        queryKey: ["project-codes", project.id],
+      });
+      void queryClient.invalidateQueries({ queryKey: ["projects"] });
+    },
+  });
+  function revoke(ids: string[]) {
+    if (
+      !window.confirm(
+        `${ids.length}개 공유 코드를 회수할까요? 기존 입장도 종료됩니다.`,
+      )
+    )
+      return;
+    action.mutate({ path: "/revoke", method: "POST", body: { codeIds: ids } });
+  }
+  function shareUrl(code: ShareCode) {
+    return `${window.location.origin}/s/${project.slug}?code=${encodeURIComponent(code.code)}`;
+  }
+  async function copy(code: ShareCode) {
+    try {
+      await navigator.clipboard.writeText(shareUrl(code));
+      setCopied(code.id);
+    } catch {
+      setShareId(code.id);
+      setActionError("아래 링크를 선택해 직접 복사해 주세요.");
+    }
+  }
+  return (
+    <section className="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-semibold">공유 코드</h2>
+        <div className="flex gap-2">
+          <button
+            ref={triggerRef}
+            className="min-h-11 rounded bg-blue-600 px-3 text-sm text-white"
+            onClick={() => setEditor({ batch: false })}
+          >
+            + 새 코드 발급
+          </button>
+          <button
+            className="min-h-11 rounded border px-3 text-sm"
+            onClick={() => setEditor({ batch: true })}
+          >
+            수신자별 일괄 발급
+          </button>
+        </div>
+      </div>
+      <p className="my-3 text-xs text-zinc-500">
+        한 사람에게 하나의 코드를 전달하세요. 같은 코드를 함께 쓰면 평가도 함께
+        수정됩니다. 완료 알림은 앱 안에서 확인하며 메시지를 자동 발송하지
+        않습니다.
+      </p>
+      {selected.size > 0 && (
+        <button
+          disabled={action.isPending || selected.size > 50}
+          className="mb-3 min-h-11 px-3 text-sm text-red-600"
+          onClick={() => revoke([...selected])}
+        >
+          선택 {selected.size}개 회수
+        </button>
+      )}
+      {(action.isError || actionError) && (
+        <p role="alert" className="my-2 text-sm text-red-600">
+          {action.error?.message ?? actionError}
         </p>
       )}
-
       {codes.length === 0 ? (
         <p className="text-sm text-zinc-500">아직 공유 코드가 없습니다.</p>
       ) : (
-        <ul className="flex flex-col gap-2">
+        <ul className="space-y-3">
           {codes.map((code) => {
-            const status = getCodeStatus(code);
-            const shareUrl = buildShareUrl(project.slug, code.code);
+            const status = code.revokedAt
+              ? "취소됨"
+              : code.expiresAt && Date.parse(code.expiresAt) <= clock
+                ? "만료"
+                : "활성";
             return (
-              <li
-                key={code.id}
-                className="flex flex-col gap-2 rounded-lg border border-zinc-100 p-3 dark:border-zinc-800"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex flex-col gap-0.5 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <code className="font-mono text-sm text-zinc-800 dark:text-zinc-200">
-                        {code.code}
-                      </code>
-                      <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                        status === "active"
-                          ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400"
-                          : status === "expired"
-                          ? "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400"
-                          : "bg-zinc-100 text-zinc-500 dark:bg-zinc-800"
-                      }`}>
-                        {status === "active" ? "활성" : status === "expired" ? "만료" : "취소됨"}
-                      </span>
-                    </div>
-                    {code.memo && (
-                      <p className="text-xs text-zinc-500">{code.memo}</p>
-                    )}
-                    {code.expiresAt && (
-                      <p className="text-xs text-zinc-400">
-                        만료: {new Date(code.expiresAt).toLocaleString("ko-KR")}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    {status === "active" && (
-                      <>
-                        <span role="status" aria-live="polite" className="sr-only">
-                          {copied === code.id ? "링크가 클립보드에 복사되었습니다" : ""}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => copyToClipboard(shareUrl, code.id)}
-                          className="text-xs text-blue-600 hover:underline"
-                        >
-                          {copied === code.id ? "복사됨!" : "링크 복사"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleRevoke(code.id)}
-                          className="text-xs text-red-500 hover:text-red-700"
-                        >
-                          취소
-                        </button>
-                      </>
-                    )}
-                  </div>
+              <li key={code.id} className="rounded-lg border p-3 text-sm">
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="flex min-h-11 items-center gap-2">
+                    <input
+                      aria-label={`${code.memo || code.code} 코드 선택`}
+                      type="checkbox"
+                      disabled={!!code.revokedAt}
+                      checked={selected.has(code.id)}
+                      onChange={(e) =>
+                        setSelected((old) => {
+                          const next = new Set(old);
+                          if (e.target.checked) next.add(code.id);
+                          else next.delete(code.id);
+                          return next;
+                        })
+                      }
+                    />
+                    <code>{code.code}</code>
+                  </label>
+                  <span>{status}</span>
+                  <strong>{code.memo}</strong>
+                  <button
+                    disabled={action.isPending}
+                    className="min-h-11 px-2 underline"
+                    onClick={() => setEditor({ initial: code, batch: false })}
+                  >
+                    편집
+                  </button>
+                  {status === "활성" && (
+                    <>
+                      <button
+                        className="min-h-11 px-2 underline"
+                        onClick={() => void copy(code)}
+                      >
+                        {copied === code.id ? "복사됨!" : "링크 복사"}
+                      </button>
+                      <button
+                        className="min-h-11 px-2 underline"
+                        onClick={() => setShareId(code.id)}
+                      >
+                        QR·공유
+                      </button>
+                      <button
+                        disabled={action.isPending}
+                        className="min-h-11 px-2 text-red-600"
+                        onClick={() => revoke([code.id])}
+                      >
+                        회수
+                      </button>
+                    </>
+                  )}
+                  {code.submittedAt && !code.revokedAt && (
+                    <button
+                      disabled={action.isPending}
+                      className="min-h-11 px-2 underline"
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            "이 수신자가 평가를 다시 수정하도록 열까요?",
+                          )
+                        )
+                          action.mutate({
+                            path: `/${code.id}/reopen`,
+                            method: "POST",
+                          });
+                      }}
+                    >
+                      평가 재개
+                    </button>
+                  )}
                 </div>
+                <p className="text-xs text-zinc-500">
+                  {code.expiresAt
+                    ? `만료: ${new Date(code.expiresAt).toLocaleString("ko-KR")}`
+                    : "만료 없음"}{" "}
+                  · 입장 {code.useCount ?? 0}
+                  {code.maxUses ? `/${code.maxUses}` : "회"} · 평가{" "}
+                  {code.selectionCount ?? 0}
+                  {code.maxSelections ? `/${code.maxSelections}` : "개"} ·{" "}
+                  {code.submittedAt ? "최종 제출됨" : "초안"} ·{" "}
+                  {code.lastActiveAt
+                    ? `최근 활동 ${new Date(code.lastActiveAt).toLocaleString("ko-KR")}`
+                    : "미접속"}
+                </p>
+                {shareId === code.id && (
+                  <ShareLink
+                    url={shareUrl(code)}
+                    onClose={() => setShareId(undefined)}
+                  />
+                )}
               </li>
             );
           })}
         </ul>
       )}
-
-      {/* 코드 발급 모달 — a11y: focus trap + ESC + focus return */}
-      {showIssueModal && (
-        <IssueCodeDialog
-          memo={memo}
-          setMemo={setMemo}
-          expiresAt={expiresAt}
-          setExpiresAt={setExpiresAt}
-          isPermanent={isPermanent}
-          setIsPermanent={setIsPermanent}
-          isIssuing={isIssuing}
-          issueError={issueError}
-          onCancel={closeIssueModal}
-          onSubmit={handleIssue}
-          triggerRef={issueTriggerRef}
+      {action.isPending && (
+        <p role="status" className="mt-2 text-sm">
+          처리 중…
+        </p>
+      )}
+      {editor && (
+        <CodeEditor
+          projectId={project.id}
+          initial={editor.initial}
+          batch={editor.batch}
+          onClose={closeEditor}
+          triggerRef={triggerRef}
         />
       )}
     </section>

@@ -28,10 +28,10 @@ export function useModalA11y({
 }: UseModalA11yOptions) {
   // 1) 마운트 시 포커스 이동, 4) 언마운트 시 트리거로 복귀
   useEffect(() => {
+    const previousTrigger = triggerRef?.current ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     ref.current?.focus();
-    const previousTrigger = triggerRef?.current ?? null;
     return () => {
-      previousTrigger?.focus();
+      if (previousTrigger?.isConnected) previousTrigger.focus();
     };
     // ref / triggerRef 객체 자체는 안정적이라 의존성에서 ref.current 읽기 시점만 중요
   }, [ref, triggerRef]);
@@ -52,7 +52,7 @@ export function useModalA11y({
       // 다이얼로그 내부에서 포커스 가능한 요소만 추출 (disabled, tabindex=-1 제외)
       const focusables = Array.from(
         dialog.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+          'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
         )
       ).filter((el) => !el.hasAttribute("disabled"));
 

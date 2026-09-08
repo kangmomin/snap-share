@@ -18,7 +18,7 @@ interface MeResponse {
 export function useMe() {
   return useQuery<MeResponse>({
     queryKey: ["me"],
-    queryFn: () => apiFetch<MeResponse>("/api/me"),
+    queryFn: ({ signal }) => apiFetch<MeResponse>("/api/me", { signal }),
     staleTime: 60 * 1000,
   });
 }

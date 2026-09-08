@@ -1,10 +1,24 @@
 "use client";
 
-import { useState, useCallback, useRef, useEffect, type RefObject } from "react";
-import JSZip from "jszip";
+import {
+  useState,
+  useCallback,
+  useRef,
+  useEffect,
+  type RefObject,
+} from "react";
+import {
+  readDownloadBody,
+  responseFileName,
+  saveBlob,
+  uniqueDownloadNames,
+} from "@/lib/download";
+import { fileURL, formatBytes } from "@/lib/media";
+import type { DriveImage } from "@/types/drive";
 
 interface DownloadDialogProps {
   selectedIds: string[];
+  images?: DriveImage[];
   onClose: () => void;
   /** raw 파일 엔드포인트 베이스. 예: /api/projects/abc/files 또는 /api/s/<slug>/files */
   rawEndpointBase: string;
@@ -21,7 +35,8 @@ type DownloadStatus =
   | "zipping"
   | "done"
   | "error"
-  | "cancelled";
+  | "cancelled"
+  | "partial";
 
 type DownloadMode = "zip" | "individual";
 
@@ -30,178 +45,250 @@ export function DownloadDialog({
   onClose,
   rawEndpointBase,
   triggerRef,
+  images,
 }: DownloadDialogProps) {
   const [status, setStatus] = useState<DownloadStatus>("idle");
   const [progress, setProgress] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [mode, setMode] = useState<DownloadMode>("zip");
-  // 진행 중 fetch / JSZip 작업을 중단하기 위한 컨트롤러
   const abortRef = useRef<AbortController | null>(null);
-  // 개별 다운로드 iteration 사이의 setTimeout 대기 구간은 abort 만으로 깰 수 없어
-  // 별도의 boolean ref 로 다음 iteration 진입 전 취소 여부를 확인한다.
-  const cancelledRef = useRef<boolean>(false);
-  // a11y: 다이얼로그 컨테이너 ref. 마운트 시 포커스 이동 + 포커스 트랩 기준점.
+  const zipFiles = useRef(new Map<string, { blob: Blob; name: string }>());
+  const downloadedIds = useRef(new Map<string, number>());
+  const [zipCount, setZipCount] = useState(0);
+  const [failedIds, setFailedIds] = useState<string[]>([]);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const [transfers, setTransfers] = useState<
+    Record<string, { bytes: number; total?: number; status: string }>
+  >({});
+  const [transferStarted, setTransferStarted] = useState(0);
+  const [elapsed, setElapsed] = useState(0);
+  const [initialBytes, setInitialBytes] = useState(0);
 
-  const downloadAsZip = useCallback(async () => {
-    setStatus("downloading");
-    setProgress(0);
-    setErrorMsg(null);
-
-    const controller = new AbortController();
-    abortRef.current = controller;
-
-    try {
-      const zip = new JSZip();
-
-      for (let i = 0; i < selectedIds.length; i++) {
-        if (controller.signal.aborted) {
-          throw new DOMException("Aborted", "AbortError");
-        }
-        const id = selectedIds[i];
-        const res = await fetch(`${rawEndpointBase}/${id}/raw`, {
-          signal: controller.signal,
-        });
-        if (!res.ok) throw new Error(`파일 다운로드 실패: ${id}`);
-
-        const blob = await res.blob();
-        // Content-Disposition 헤더에서 파일명 추출 시도
-        const cd = res.headers.get("content-disposition") ?? "";
-        const nameMatch = cd.match(/filename\*=UTF-8''([^;]+)/);
-        const filename = nameMatch
-          ? decodeURIComponent(nameMatch[1])
-          : `image_${i + 1}.jpg`;
-
-        zip.file(filename, blob);
-        setProgress(Math.round(((i + 1) / selectedIds.length) * 80));
-      }
-
-      if (controller.signal.aborted) {
-        throw new DOMException("Aborted", "AbortError");
-      }
-
+  const saveZip = useCallback(
+    async (controller: AbortController) => {
+      controller.signal.throwIfAborted();
       setStatus("zipping");
-      setProgress(85);
-
-      // JSZip 자체에는 cancel API 가 없으므로 generateAsync 진행 콜백에서 abort 시그널 확인 후 throw
+      const { default: JSZip } = await import("jszip");
+      controller.signal.throwIfAborted();
+      const files = selectedIds.flatMap((id) => {
+        const file = zipFiles.current.get(id);
+        return file ? [file] : [];
+      });
+      const names = uniqueDownloadNames(files.map((file) => file.name));
+      const zip = new JSZip();
+      files.forEach((file, index) => zip.file(names[index], file.blob));
+      // [Assumption] Image downloads use STORE to avoid recompressing JPEG/PNG/WebP data.
       const content = await zip.generateAsync(
-        { type: "blob", compression: "DEFLATE", compressionOptions: { level: 3 } },
+        { type: "blob", compression: "STORE" },
         (meta) => {
-          if (controller.signal.aborted) {
-            throw new DOMException("Aborted", "AbortError");
-          }
-          setProgress(85 + Math.round(meta.percent * 0.15));
-        }
+          controller.signal.throwIfAborted();
+          setProgress(80 + Math.round(meta.percent * 0.2));
+        },
       );
-
-      // 다운로드 트리거
-      const url = URL.createObjectURL(content);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "snap-share-images.zip";
-      a.click();
-      URL.revokeObjectURL(url);
-
-      setStatus("done");
+      controller.signal.throwIfAborted();
+      saveBlob(
+        content,
+        files.length === selectedIds.length
+          ? "snap-share-images.zip"
+          : "snap-share-images-partial.zip",
+      );
+      setStatus(files.length === selectedIds.length ? "done" : "partial");
       setProgress(100);
-    } catch (err) {
-      const error = err as Error;
-      if (
-        error.name === "AbortError" ||
-        controller.signal.aborted
-      ) {
-        setStatus("cancelled");
-      } else {
-        setStatus("error");
-        setErrorMsg(error.message);
-      }
-    } finally {
-      abortRef.current = null;
-    }
-  }, [selectedIds, rawEndpointBase]);
+    },
+    [selectedIds],
+  );
 
-  /**
-   * 각 파일을 fetch 로 받아 Blob URL 을 만들고 <a download> 로 트리거한다.
-   *
-   * raw URL 을 그대로 <a href> 에 박으면 응답이 attachment 가 아닐 경우(401/404 JSON,
-   * 서버측 외부 리다이렉트 등) 브라우저가 현재 페이지를 그 URL 로 navigate 시켜
-   * 사용자가 의도치 않게 타 도메인(Drive CDN 등) 으로 이동하는 사고가 난다.
-   * Blob URL 은 항상 same-origin 이고 navigate 가 일어나지 않으므로 안전하다.
-   */
-  const downloadIndividually = useCallback(async () => {
-    setStatus("downloading");
-    setProgress(0);
-    setErrorMsg(null);
-    cancelledRef.current = false;
-
-    const controller = new AbortController();
-    abortRef.current = controller;
-
-    try {
-      for (let i = 0; i < selectedIds.length; i++) {
-        if (controller.signal.aborted) {
-          throw new DOMException("Aborted", "AbortError");
+  const runDownload = useCallback(
+    async (partialZip = false) => {
+      if (abortRef.current) return;
+      const controller = new AbortController();
+      abortRef.current = controller;
+      setStatus("downloading");
+      setErrorMsg(null);
+      setProgress(0);
+      const started = Date.now();
+      setTransferStarted(started);
+      setElapsed(0);
+      const initial = Object.fromEntries(
+        selectedIds.map((id) => {
+          const saved =
+            mode === "zip"
+              ? zipFiles.current.get(id)?.blob.size
+              : downloadedIds.current.get(id);
+          return [
+            id,
+            {
+              bytes: saved ?? 0,
+              total: saved,
+              status:
+                saved === undefined
+                  ? "대기"
+                  : mode === "zip"
+                    ? "ZIP에 포함"
+                    : "브라우저로 전달",
+            },
+          ];
+        }),
+      );
+      setTransfers(initial);
+      setInitialBytes(
+        Object.values(initial).reduce((sum, item) => sum + item.bytes, 0),
+      );
+      try {
+        if (partialZip) {
+          await saveZip(controller);
+          return;
         }
-        const id = selectedIds[i];
-        const res = await fetch(`${rawEndpointBase}/${id}/raw`, {
-          signal: controller.signal,
-        });
-        if (!res.ok) throw new Error(`파일 다운로드 실패: ${id}`);
-
-        const blob = await res.blob();
-        const cd = res.headers.get("content-disposition") ?? "";
-        const nameMatch = cd.match(/filename\*=UTF-8''([^;]+)/);
-        const filename = nameMatch
-          ? decodeURIComponent(nameMatch[1])
-          : `image_${i + 1}.jpg`;
-
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = filename;
-        // Safari 등 일부 브라우저는 DOM 에 부착되어 있어야 click 동작
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
-
-        setProgress(Math.round(((i + 1) / selectedIds.length) * 100));
-
-        if (i < selectedIds.length - 1) {
-          // 다수 다운로드 연속 트리거 시 브라우저(특히 Chrome) 차단을 피하기 위해 약간의 간격을 둔다
-          await new Promise((resolve) => setTimeout(resolve, 200));
-          if (cancelledRef.current || controller.signal.aborted) {
-            setStatus("cancelled");
-            return;
+        const pending = selectedIds.filter((id) =>
+          mode === "zip"
+            ? !zipFiles.current.has(id)
+            : !downloadedIds.current.has(id),
+        );
+        const failures: string[] = [];
+        let cursor = 0;
+        let completed = selectedIds.length - pending.length;
+        const worker = async () => {
+          while (cursor < pending.length) {
+            controller.signal.throwIfAborted();
+            const id = pending[cursor++];
+            const image = images?.find((image) => image.id === id);
+            let lastPaint = 0;
+            setTransfers((old) => ({
+              ...old,
+              [id]: {
+                bytes: 0,
+                total: image?.size ? Number(image.size) : undefined,
+                status: "수신 중",
+              },
+            }));
+            try {
+              const response = await fetch(
+                image
+                  ? fileURL(rawEndpointBase, image, "raw")
+                  : `${rawEndpointBase}/${id}/raw`,
+                { signal: controller.signal },
+              );
+              if (!response.ok)
+                throw new Error(`파일 다운로드 실패 (${response.status})`);
+              const blob = await readDownloadBody(
+                response,
+                controller.signal,
+                (bytes, total) => {
+                  if (Date.now() - lastPaint < 100 && bytes !== total) return;
+                  lastPaint = Date.now();
+                  setElapsed(lastPaint - started);
+                  setTransfers((old) => ({
+                    ...old,
+                    [id]: {
+                      bytes,
+                      total: total ?? old[id]?.total,
+                      status: "수신 중",
+                    },
+                  }));
+                },
+              );
+              controller.signal.throwIfAborted();
+              const name = responseFileName(
+                response,
+                image?.name ?? `${id}.jpg`,
+              );
+              if (mode === "zip") zipFiles.current.set(id, { blob, name });
+              else {
+                saveBlob(blob, uniqueDownloadNames([name])[0]);
+                downloadedIds.current.set(id, blob.size);
+              }
+              setTransfers((old) => ({
+                ...old,
+                [id]: {
+                  bytes: blob.size,
+                  total: blob.size,
+                  status: mode === "zip" ? "ZIP에 포함" : "브라우저로 전달",
+                },
+              }));
+            } catch (err) {
+              if (controller.signal.aborted) throw err;
+              failures.push(id);
+              setTransfers((old) => ({
+                ...old,
+                [id]: {
+                  ...old[id],
+                  bytes: old[id]?.bytes ?? 0,
+                  status: "실패",
+                },
+              }));
+            }
+            completed++;
+            setProgress(
+              Math.round(
+                (completed / selectedIds.length) * (mode === "zip" ? 80 : 100),
+              ),
+            );
+            if (mode === "individual" && cursor < pending.length) {
+              await new Promise<void>((resolve) => {
+                const finish = () => {
+                  clearTimeout(timer);
+                  controller.signal.removeEventListener("abort", finish);
+                  resolve();
+                };
+                const timer = setTimeout(finish, 200);
+                controller.signal.addEventListener("abort", finish, {
+                  once: true,
+                });
+              });
+            }
           }
+        };
+        // [Assumption] At most three concurrent raw downloads balance latency and browser memory.
+        await Promise.allSettled(
+          Array.from(
+            { length: mode === "zip" ? Math.min(3, pending.length) : 1 },
+            worker,
+          ),
+        );
+        controller.signal.throwIfAborted();
+        setFailedIds(failures);
+        setZipCount(zipFiles.current.size);
+        if (failures.length) {
+          setStatus("partial");
+          setErrorMsg(
+            `${failures.length}개 파일을 받지 못했습니다. 다시 시도하면 실패한 파일만 요청합니다.`,
+          );
+        } else if (mode === "zip") {
+          await saveZip(controller);
+        } else {
+          setStatus("done");
+          setProgress(100);
         }
+      } catch (err) {
+        if (controller.signal.aborted) setStatus("cancelled");
+        else {
+          setStatus("error");
+          setErrorMsg(err instanceof Error ? err.message : "다운로드 실패");
+        }
+      } finally {
+        abortRef.current = null;
       }
+    },
+    [mode, rawEndpointBase, selectedIds, saveZip, images],
+  );
 
-      setStatus("done");
-      setProgress(100);
-    } catch (err) {
-      const error = err as Error;
-      if (error.name === "AbortError" || controller.signal.aborted) {
-        setStatus("cancelled");
-      } else {
-        setStatus("error");
-        setErrorMsg(error.message);
-      }
-    } finally {
-      abortRef.current = null;
-    }
-  }, [selectedIds, rawEndpointBase]);
+  function changeMode(next: DownloadMode) {
+    setMode(next);
+    setStatus("idle");
+    setErrorMsg(null);
+    setFailedIds([]);
+    setProgress(0);
+    setTransfers({});
+    setElapsed(0);
+  }
 
   const handleStart = useCallback(() => {
-    if (mode === "zip") void downloadAsZip();
-    else void downloadIndividually();
-  }, [mode, downloadAsZip, downloadIndividually]);
+    void runDownload();
+  }, [runDownload]);
 
   const handleCancel = useCallback(() => {
     // 진행 중이면 abort, 아니면 그냥 닫기
     if (abortRef.current) {
-      // fetch 를 즉시 중단. iteration 사이의 200ms 대기 구간에서도 break 하도록 cancelledRef 도 함께 set.
-      cancelledRef.current = true;
       abortRef.current.abort();
     } else if (status !== "zipping") {
       onClose();
@@ -209,14 +296,41 @@ export function DownloadDialog({
   }, [status, onClose]);
 
   const inProgress = status === "downloading" || status === "zipping";
+  const receivedBytes = Object.values(transfers).reduce(
+    (sum, item) => sum + item.bytes,
+    0,
+  );
+  const knownSizes = selectedIds.map(
+    (id) =>
+      transfers[id]?.total ??
+      (images?.find((image) => image.id === id)?.size
+        ? Number(images.find((image) => image.id === id)!.size)
+        : undefined),
+  );
+  const totalBytes = knownSizes.every(
+    (size) => size !== undefined && Number.isFinite(size),
+  )
+    ? knownSizes.reduce<number>((sum, size) => sum + (size ?? 0), 0)
+    : undefined;
+  const byteProgress =
+    totalBytes && status === "downloading"
+      ? Math.min(100, Math.round((receivedBytes / totalBytes) * 100))
+      : undefined;
+  const newBytes = receivedBytes - initialBytes;
+  const eta =
+    totalBytes && elapsed > 1000 && newBytes > 0 && receivedBytes < totalBytes
+      ? Math.ceil((totalBytes - receivedBytes) / (newBytes / (elapsed / 1000)))
+      : undefined;
 
   // a11y: 마운트 시 다이얼로그 컨테이너로 포커스 이동, 닫힘 시 트리거로 복귀
   useEffect(() => {
     dialogRef.current?.focus();
     const previousTrigger = triggerRef?.current ?? null;
+    const files = zipFiles.current;
     return () => {
-      // unmount 시점에 트리거가 여전히 DOM 에 있으면 포커스 복귀
-      previousTrigger?.focus();
+      abortRef.current?.abort();
+      files.clear();
+      if (previousTrigger?.isConnected) previousTrigger.focus();
     };
   }, [triggerRef]);
 
@@ -236,8 +350,8 @@ export function DownloadDialog({
       // 다이얼로그 내부에서 포커스 가능한 요소만 추출 (disabled, tabindex=-1 제외)
       const focusables = Array.from(
         dialog.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
-        )
+          'button:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+        ),
       ).filter((el) => !el.hasAttribute("disabled"));
 
       if (focusables.length === 0) {
@@ -293,9 +407,18 @@ export function DownloadDialog({
         <p className="mb-4 text-sm text-zinc-500">
           선택된 이미지 {selectedIds.length}개를 다운로드합니다.
         </p>
+        <p className="mb-3 text-xs text-zinc-500">
+          {totalBytes === undefined
+            ? "전체 용량을 알 수 없습니다"
+            : `예상 용량 ${formatBytes(totalBytes)}`}{" "}
+          · ZIP은 브라우저 메모리를 사용합니다.
+        </p>
 
         {/* 다운로드 방식 선택 (idle / error / cancelled 상태에서만) */}
-        {(status === "idle" || status === "error" || status === "cancelled") && (
+        {(status === "idle" ||
+          status === "error" ||
+          status === "cancelled" ||
+          status === "partial") && (
           <fieldset className="mb-4 space-y-2">
             <legend className="mb-2 text-sm font-medium text-zinc-700 dark:text-zinc-200">
               다운로드 방식
@@ -306,7 +429,7 @@ export function DownloadDialog({
                 name="download-mode"
                 value="zip"
                 checked={mode === "zip"}
-                onChange={() => setMode("zip")}
+                onChange={() => changeMode("zip")}
                 className="mt-0.5"
               />
               <span className="text-sm">
@@ -324,7 +447,7 @@ export function DownloadDialog({
                 name="download-mode"
                 value="individual"
                 checked={mode === "individual"}
-                onChange={() => setMode("individual")}
+                onChange={() => changeMode("individual")}
                 className="mt-0.5"
               />
               <span className="text-sm">
@@ -344,53 +467,101 @@ export function DownloadDialog({
         {inProgress && (
           <div className="mb-4">
             <div className="mb-1 flex justify-between text-xs text-zinc-500">
-              <span>{status === "downloading" ? "다운로드 중..." : "압축 중..."}</span>
-              <span>{progress}%</span>
+              <span>
+                {status === "downloading" ? "다운로드 중..." : "압축 중..."}
+              </span>
+              <span>{byteProgress ?? progress}%</span>
             </div>
             <div
               className="h-2 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-700"
               role="progressbar"
-              aria-valuenow={progress}
+              aria-valuenow={byteProgress ?? progress}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-label="다운로드 진행률"
             >
               <div
                 className="h-full bg-blue-600 transition-all"
-                style={{ width: `${progress}%` }}
+                style={{ width: `${byteProgress ?? progress}%` }}
               />
             </div>
+            {transferStarted > 0 && (
+              <p className="mt-2 text-xs text-zinc-500">
+                수신 {formatBytes(receivedBytes)}
+                {totalBytes !== undefined
+                  ? ` / ${formatBytes(totalBytes)}`
+                  : ""}
+                {eta !== undefined ? ` · 약 ${eta}초 남음` : ""}
+              </p>
+            )}
           </div>
         )}
 
         {/* 상태 메시지 영역: aria-live 로 SR 즉시 안내 */}
         <div role="status" aria-live="polite">
           {status === "done" && (
-            <p className="mb-4 text-sm text-green-600">다운로드 완료!</p>
+            <p className="mb-4 text-sm text-green-600">
+              브라우저에 다운로드를 전달했습니다.
+            </p>
           )}
 
-          {status === "error" && (
+          {(status === "error" || status === "partial") && (
             <p className="mb-4 text-sm text-red-500">{errorMsg}</p>
           )}
 
           {status === "cancelled" && (
-            <p className="mb-4 text-sm text-zinc-500">다운로드가 취소되었습니다.</p>
+            <p className="mb-4 text-sm text-zinc-500">
+              다운로드가 취소되었습니다.
+            </p>
           )}
         </div>
+        {Object.keys(transfers).length > 0 && (
+          <details className="mb-4 text-xs">
+            <summary className="min-h-11 cursor-pointer py-3">
+              파일별 전송 결과
+            </summary>
+            <ul className="max-h-40 overflow-auto">
+              {selectedIds.map((id) => (
+                <li key={id} className="py-1">
+                  {images?.find((image) => image.id === id)?.name ?? id} ·{" "}
+                  {transfers[id]?.status ?? "대기"} ·{" "}
+                  {formatBytes(transfers[id]?.bytes ?? 0)}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 text-zinc-500">
+              완료 표시는 브라우저에 저장을 요청했다는 뜻입니다. 디스크 저장
+              여부는 브라우저에서 확인해 주세요.
+            </p>
+          </details>
+        )}
 
         {/* 버튼 */}
         <div className="flex gap-3">
           {(status === "idle" ||
             status === "error" ||
-            status === "cancelled") && (
+            status === "cancelled" ||
+            status === "partial") && (
             <button
               onClick={handleStart}
               className="flex-1 rounded-full bg-blue-600 py-2 text-sm font-medium text-white hover:bg-blue-700 transition-colors"
             >
-              {mode === "zip" ? "ZIP으로 다운로드" : "개별 다운로드"}
+              {status === "partial"
+                ? `실패한 ${failedIds.length}개 다시 시도`
+                : mode === "zip"
+                  ? "ZIP으로 다운로드"
+                  : "개별 다운로드"}
             </button>
           )}
 
+          {status === "partial" && mode === "zip" && zipCount > 0 && (
+            <button
+              onClick={() => void runDownload(true)}
+              className="flex-1 rounded-full border px-3 py-2 text-sm"
+            >
+              받은 {zipCount}개만 ZIP 저장
+            </button>
+          )}
           {status === "done" && (
             <button
               onClick={onClose}

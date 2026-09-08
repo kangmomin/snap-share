@@ -10,6 +10,7 @@ import { LoadingScreen } from "@/components/LoadingScreen";
 import { NotFoundScreen } from "@/components/NotFoundScreen";
 import { CodeEntryForm } from "./CodeEntryForm";
 import { LoginRecommendModal } from "./LoginRecommendModal";
+import type { GuestPolicy } from "@/types/api";
 
 interface SlugMeta {
   id: string;
@@ -17,6 +18,11 @@ interface SlugMeta {
   purpose: "download" | "select";
   hasAccess: boolean;
   isOwner: boolean;
+  codeId: string;
+  folderId: string;
+  folderVersion?: number;
+  sharingPaused?: boolean;
+  guest?: GuestPolicy;
 }
 
 export function SlugClient() {
@@ -30,7 +36,7 @@ export function SlugClient() {
   // hasAccess/isOwner 판정은 서버(세션 + 게스트 쿠키) 몫 — 클라이언트는 결과만 조회
   const metaQuery = useQuery<SlugMeta>({
     queryKey: ["s-meta", slug],
-    queryFn: () => apiFetch<SlugMeta>(`/api/s/${slug}`),
+    queryFn: ({ signal }) => apiFetch<SlugMeta>(`/api/s/${slug}`, { signal }),
     enabled: !!slug && slug !== "__shell",
     // 결정적 4xx 는 재시도해도 결과가 같으므로 재시도하지 않는다
     retry: (failureCount, err) =>
@@ -77,18 +83,22 @@ export function SlugClient() {
         </div>
       </header>
 
-      {meta.hasAccess ? (
+      {meta.sharingPaused && !meta.isOwner ? <p className="p-10 text-center">이 프로젝트의 공유가 일시 중지되었거나 종료되었습니다.</p> : meta.hasAccess && !urlCode ? (
         <>
           {/* 갤러리 */}
           <div className="flex flex-1 flex-col">
             <GalleryView
+              key={`${meta.id}:${meta.folderId}:${meta.codeId}:${meta.isOwner}:${meta.folderVersion ?? 1}`}
+              codeId={meta.codeId}
               listEndpoint={`/api/s/${slug}/files`}
               rawEndpointBase={`/api/s/${slug}/files`}
-              queryKey={["slug-files", slug]}
+              queryKey={["slug-files", slug, meta.folderId, meta.codeId, meta.isOwner, meta.folderVersion]}
               mode={meta.purpose}
               isOwner={meta.isOwner}
+              canDownload={meta.isOwner ? true : meta.guest?.allowDownload ?? meta.purpose === "download"}
               selectionsEndpoint={`/api/s/${slug}/selections`}
               onAuthError={() => {
+                queryClient.setQueryData<SlugMeta>(["s-meta", slug], (old) => old ? { ...old, hasAccess: false } : old);
                 void queryClient.invalidateQueries({ queryKey: ["s-meta", slug] });
                 // 게스트 쿠키가 만료되어 코드 재입력이 필요해졌으므로, 다음 게스트에게
                 // 이전 게스트의 셀렉 캐시가 보이지 않도록 제거
@@ -110,6 +120,7 @@ export function SlugClient() {
               이 갤러리를 보려면 공유 코드가 필요합니다.
             </p>
             <CodeEntryForm
+              key={`${slug}:${urlCode ?? "manual"}`}
               slug={slug}
               initialCode={urlCode}
             />

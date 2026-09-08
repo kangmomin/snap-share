@@ -267,7 +267,7 @@ func GetFileMeta(ctx context.Context, apiKey, fileID string, resourceKeys ...str
 // OpenFileStream 은 파일 바이너리 응답을 연다. 호출자가 resp.Body 를 닫아야 한다.
 // rangeHeader 가 비어있지 않으면 상류에 그대로 전달해 부분 다운로드(이어받기)를 지원한다.
 func OpenFileStream(ctx context.Context, apiKey, fileID, rangeHeader string, resourceKeys ...string) (*http.Response, error) {
-	// [Assumption] Abort a stalled header/body after 30s, without limiting total active transfer time.
+	// Abort a stalled header/body after 30s, without limiting total active transfer time.
 	return openFileStream(ctx, apiKey, fileID, rangeHeader, 30*time.Second, resourceKeys...)
 }
 func openFileStream(ctx context.Context, apiKey, fileID, rangeHeader string, idleTimeout time.Duration, resourceKeys ...string) (*http.Response, error) {

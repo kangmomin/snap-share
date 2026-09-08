@@ -2,7 +2,7 @@
 
 Authorization: user accepted additional feature proposals on 2026-09-08 after defect fix completion. Implement I01–I28 from docs/improvement-audit-2026-09-08.md on existing dirty tree; preserve prior fixes and tests. No commit/push/deploy or sending external messages. User AGENTS requires independent fresh-context plan review before implementation and final review. New ordinary work, not a goal-tool request.
 
-## Defaults requiring judgment [Assumption]
+## Defaults requiring judgment
 - Keep public Drive default; opt-in private connection requests drive.readonly via incremental OAuth, never auto-grants permission. Store new Drive tokens encrypted (AES-GCM key derived from AuthSecret, purpose-separated) in separate table, no token exports. Existing login does not request Drive. Disconnect removes credentials; project access fails closed. UI explains private-folder guests use owner's explicit project grant.
 - One recipient per code (explicit alternative in I06), memo label, batch issue max 50; no email delivery. UI says sharing same code shares selection state.
 - Draft is autosaved. Final submit locks that code until owner reopens. Optional project deadline locks editing; viewing remains. Max selected = active liked or rated rows; enforced transactionally with code row lock including finalization and code policy changes. Guest queued writes verify expected codeId.
@@ -23,7 +23,7 @@ Authorization: user accepted additional feature proposals on 2026-09-08 after de
 6. High — account/security UX (I19/24/25): account page private Drive connect/disconnect, safe JSON export, typed self-delete, session list/revoke-all. OAuth callback same-account binding for Drive, PKCE/state, encrypted refresh token retained on refresh/login; no credential logging. Update privacy explanations and navigation.
 7. Medium — final regression/review/docs: use actual isolated PostgreSQL17 fixtures and fake Google; real Go static export Chromium plus touch/reduced-motion tests. Build/lint/typecheck/go test-race, all old tests remain. Independent final read-only review, root convention review, I01–I28 completion matrix and limitations. Stop only task-owned servers and delete tmp spec/DB. No deployment claims.
 
-Implement minimally within current Go stdlib/pgx + React/TanStack structure. No new service framework or backend queues. QR library allowed as narrowly scoped dependency, lazy loaded. All nontrivial policy defaults get [Assumption] in plan/report and relevant boundary comments. Plan reviewer should challenge gaps before writes.
+Implement minimally within current Go stdlib/pgx + React/TanStack structure. No new service framework or backend queues. QR library allowed as narrowly scoped dependency, lazy loaded. All nontrivial policy defaults are documented in the plan/report and relevant boundary comments. Plan reviewer should challenge gaps before writes.
 
 ## Independent plan review refinements (accepted)
 - All result/export/history responses use a non-secret code label, never the bearer code; viewer cannot call code/list/raw/write endpoints. Registered team matching requires current persisted Google email_verified, refreshed on login. Private root/share-mode changes and lifecycle/member management are owner-only.

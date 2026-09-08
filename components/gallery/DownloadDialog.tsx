@@ -77,7 +77,7 @@ export function DownloadDialog({
       const names = uniqueDownloadNames(files.map((file) => file.name));
       const zip = new JSZip();
       files.forEach((file, index) => zip.file(names[index], file.blob));
-      // [Assumption] Image downloads use STORE to avoid recompressing JPEG/PNG/WebP data.
+      // Image downloads use STORE to avoid recompressing JPEG/PNG/WebP data.
       const content = await zip.generateAsync(
         { type: "blob", compression: "STORE" },
         (meta) => {
@@ -238,7 +238,7 @@ export function DownloadDialog({
             }
           }
         };
-        // [Assumption] At most three concurrent raw downloads balance latency and browser memory.
+        // At most three concurrent raw downloads balance latency and browser memory.
         await Promise.allSettled(
           Array.from(
             { length: mode === "zip" ? Math.min(3, pending.length) : 1 },

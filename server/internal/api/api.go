@@ -134,7 +134,7 @@ func (s *Server) checkedCurrentUser(w http.ResponseWriter, r *http.Request) (*au
 	if u == nil {
 		return nil, nil
 	}
-	// [Assumption] Legacy owner JWTs must sign in once to obtain a revocable device session.
+	// Legacy owner JWTs must sign in once to obtain a revocable device session.
 	if !isUUID(u.SessionID) {
 		return nil, nil
 	}

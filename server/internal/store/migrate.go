@@ -27,7 +27,7 @@ var baselineProbes = map[string]string{
 // 적용 이력은 snapshare_migrations 테이블에 기록된다. 여러 인스턴스가 동시에
 // 기동해도 advisory lock 으로 직렬화된다.
 func (s *Store) Migrate(ctx context.Context, fsys fs.FS) error {
-	// [Assumption] Startup migrations must finish within two minutes, including lock waits.
+	// Startup migrations must finish within two minutes, including lock waits.
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	tx, err := s.pool.Begin(ctx)

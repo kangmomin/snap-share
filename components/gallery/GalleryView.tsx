@@ -29,7 +29,7 @@ export interface GalleryViewProps {
   listEndpoint: string;
   rawEndpointBase: string;
   queryKey: readonly unknown[];
-  mode?: "download" | "select";
+  canSelect?: boolean;
   isOwner?: boolean;
   selectionsEndpoint?: string;
   codeId?: string;
@@ -76,7 +76,7 @@ export function GalleryView({
   listEndpoint,
   rawEndpointBase,
   queryKey,
-  mode = "download",
+  canSelect = false,
   isOwner = false,
   selectionsEndpoint,
   codeId,
@@ -91,7 +91,7 @@ export function GalleryView({
   const [folderPath, setFolderPath] = useState("");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<SortKey>("natural");
-  const [filter, setFilter] = useState<Filter>("all");
+  const [filterChoice, setFilter] = useState<Filter>("all");
   const [minimumRating, setMinimumRating] = useState(1);
   const [groupByDate, setGroupByDate] = useState(false);
   const [comparing, setComparing] = useState(false);
@@ -105,7 +105,11 @@ export function GalleryView({
   );
   const [undo, setUndo] = useState<SelectionEdit[]>([]);
   const [clock, setClock] = useState(() => Date.now());
-  const isSelectMode = mode === "select" && !isOwner;
+  const allowSelection = canSelect && !isOwner;
+  const filter =
+    !allowSelection && ["liked", "rated", "unrated"].includes(filterChoice)
+      ? "all"
+      : filterChoice;
   const selectionsQueryKey = useMemo(
     () => guestSelectionsQueryKey(selectionsEndpoint, codeId),
     [selectionsEndpoint, codeId],
@@ -115,7 +119,7 @@ export function GalleryView({
     queryKey: selectionsQueryKey,
     queryFn: ({ signal }) =>
       apiFetch<SelectionsCache>(selectionsEndpoint!, { signal }),
-    enabled: isSelectMode && !!selectionsEndpoint,
+    enabled: allowSelection && !!selectionsEndpoint,
     staleTime: 30_000,
     refetchOnWindowFocus: () =>
       queryClient.isMutating({ mutationKey: selectionsQueryKey }) === 0,
@@ -133,9 +137,7 @@ export function GalleryView({
   const deadline = selectionsQuery.data?.selectionDeadline;
   const locked =
     !!policy?.submittedAt || !!(deadline && Date.parse(deadline) <= clock);
-  const allowDownload = isSelectMode
-    ? (policy?.allowDownload ?? canDownload ?? false)
-    : (canDownload ?? true);
+  const allowDownload = canDownload ?? true;
   useEffect(() => {
     if (!deadline || Date.parse(deadline) <= clock) return;
     const timer = setTimeout(
@@ -238,6 +240,7 @@ export function GalleryView({
   const submitMutation = useMutation({
     mutationFn: async () => {
       if (
+        !allowSelection ||
         queryClient.isMutating({ mutationKey: selectionsQueryKey }) ||
         failedEdits.size ||
         !selectionsQuery.isSuccess
@@ -258,7 +261,12 @@ export function GalleryView({
   });
   const updateSelection = useCallback(
     (image: DriveImage, patch: Partial<GuestSelection>) => {
-      if (locked || !selectionsQuery.isSuccess || submitMutation.isPending)
+      if (
+        !allowSelection ||
+        locked ||
+        !selectionsQuery.isSuccess ||
+        submitMutation.isPending
+      )
         return;
       const before = guestSelections.get(image.id) ?? {
         liked: false,
@@ -276,6 +284,7 @@ export function GalleryView({
       selectionMutation.mutate({ image, patch });
     },
     [
+      allowSelection,
       locked,
       selectionsQuery.isSuccess,
       submitMutation.isPending,
@@ -439,6 +448,7 @@ export function GalleryView({
   }
   function bulkEvaluate(patch: Partial<GuestSelection>) {
     if (
+      !allowSelection ||
       locked ||
       pendingSaves ||
       submitMutation.isPending ||
@@ -537,6 +547,10 @@ export function GalleryView({
           </button>
         )}
       </div>
+      <p className="border-b px-4 py-2 text-xs text-zinc-500">
+        {allowDownload ? "체크: 다운로드 대상" : "체크: 일괄 작업·비교 대상"}
+        {allowSelection ? " · 하트와 별점: 셀렉 평가" : ""}
+      </p>
       <div className="flex flex-wrap gap-2 border-b p-3 text-sm">
         <input
           aria-label="불러온 파일명 검색"
@@ -564,7 +578,7 @@ export function GalleryView({
         >
           <option value="all">모든 파일</option>
           <option value="selected">선택한 파일</option>
-          {isSelectMode && (
+          {allowSelection && (
             <>
               <option value="liked">좋아요</option>
               <option value="rated">별점</option>
@@ -616,7 +630,7 @@ export function GalleryView({
           ))}
         </div>
       )}
-      {isSelectMode && (
+      {allowSelection && (
         <div className="flex flex-wrap items-center gap-3 border-b p-3 text-sm">
           <span>
             {policy?.label || "이 코드"} · 불러온 파일 중 미평가{" "}
@@ -669,7 +683,8 @@ export function GalleryView({
               className="min-h-11 px-2 underline"
               disabled={!!pendingSaves || submitMutation.isPending}
               onClick={() => {
-                if (submitMutation.isPending || locked) return;
+                if (!allowSelection || submitMutation.isPending || locked)
+                  return;
                 undo.forEach((edit) => selectionMutation.mutate(edit));
                 setUndo([]);
               }}
@@ -714,7 +729,7 @@ export function GalleryView({
           )}
         </div>
       )}
-      {selectionsQuery.isError && isSelectMode && (
+      {selectionsQuery.isError && allowSelection && (
         <div role="alert" className="p-3 text-red-600">
           평가 정보를 불러오지 못했습니다.{" "}
           <button
@@ -725,7 +740,7 @@ export function GalleryView({
           </button>
         </div>
       )}
-      {isSelectMode && selectionsEndpoint && (
+      {allowSelection && selectionsEndpoint && (
         <ActivityHistory
           endpoint={selectionsEndpoint.replace(/\/selections$/, "/events")}
           identity={codeId}
@@ -743,7 +758,8 @@ export function GalleryView({
                 className="min-h-11 underline"
                 disabled={!!pendingSaves || locked || submitMutation.isPending}
                 onClick={() => {
-                  if (submitMutation.isPending || locked) return;
+                  if (!allowSelection || submitMutation.isPending || locked)
+                    return;
                   failedEdits.forEach((edit) => selectionMutation.mutate(edit));
                 }}
               >
@@ -805,7 +821,8 @@ export function GalleryView({
             }
             isFetchingNextPage={isFetchingNextPage}
             onOpenReels={openReels}
-            selectMode={isSelectMode}
+            canSelect={allowSelection}
+            markForDownload={allowDownload}
             guestSelections={guestSelections}
             onUpdateSelection={updateSelection}
             readOnly={locked || submitMutation.isPending}
@@ -824,7 +841,8 @@ export function GalleryView({
             hasNextPage={!isError && hasNextPage && !search && filter === "all"}
             isFetchingNextPage={isFetchingNextPage}
             onExitReels={exitReels}
-            selectMode={isSelectMode}
+            canSelect={allowSelection}
+            markForDownload={allowDownload}
             guestSelections={guestSelections}
             onUpdateSelection={
               locked || submitMutation.isPending ? undefined : updateSelection
@@ -856,7 +874,7 @@ export function GalleryView({
           </button>
         </div>
       )}
-      {allowDownload && selectedImages.length > 0 && (
+      {allowDownload && (
         <SelectionBar
           selectedIds={selectedImages.map((i) => i.id)}
           images={selectedImages}

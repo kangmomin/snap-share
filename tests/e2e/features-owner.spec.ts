@@ -270,7 +270,7 @@ test("dashboard favorites, archive restore and notification preferences persist"
   await page.getByRole("button", { name: "복원", exact: true }).click();
   await page.getByLabel("프로젝트 보관 상태").selectOption("active");
   await expect(
-    page.getByRole("link", { name: /Test project 셀렉용/ }),
+    page.getByRole("link", { name: /Test project 셀렉 허용/ }),
   ).toBeVisible();
   await page.getByText("완료 알림 (1개 새 알림)", { exact: true }).click();
   await page.getByRole("button", { name: "모두 읽음" }).click();

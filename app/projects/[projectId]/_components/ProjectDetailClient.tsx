@@ -107,8 +107,8 @@ export function ProjectDetailClient() {
           <ProjectMembers projectId={project.id} />
         )}
 
-        {/* 3. 셀렉 결과 (셀렉용 프로젝트만) */}
-        {project.purpose === "select" && (
+        {/* 권한을 끈 뒤에도 기존 셀렉 결과를 확인할 수 있다. */}
+        {
           <section className="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
             <div className="flex items-center justify-between gap-4">
               <div>
@@ -127,7 +127,7 @@ export function ProjectDetailClient() {
               </Link>
             </div>
           </section>
-        )}
+        }
 
         {/* 4. 갤러리 미리보기 */}
         <section className="rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900 overflow-hidden">
@@ -148,7 +148,6 @@ export function ProjectDetailClient() {
                 project.resourceKey,
                 project.folderVersion,
               ]}
-              mode={project.purpose}
               isOwner
               canDownload={project.role !== "viewer"}
             />

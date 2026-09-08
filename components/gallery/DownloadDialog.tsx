@@ -15,6 +15,12 @@ import {
 } from "@/lib/download";
 import { fileURL, formatBytes } from "@/lib/media";
 import type { DriveImage } from "@/types/drive";
+import {
+  beginDownloadSession,
+  type DownloadSession,
+} from "@/lib/download-session";
+import { ApiError } from "@/lib/api/client";
+import { generateZip } from "@/lib/zip";
 
 interface DownloadDialogProps {
   selectedIds: string[];
@@ -27,6 +33,8 @@ interface DownloadDialogProps {
    * a11y: 모달 닫힘 후 키보드 사용자가 흐름을 잃지 않도록 직전 트리거(다운로드 버튼)로 포커스 이동.
    */
   triggerRef?: RefObject<HTMLButtonElement | null>;
+  minimized?: boolean;
+  onMinimizedChange?: (minimized: boolean) => void;
 }
 
 type DownloadStatus =
@@ -46,6 +54,8 @@ export function DownloadDialog({
   rawEndpointBase,
   triggerRef,
   images,
+  minimized = false,
+  onMinimizedChange,
 }: DownloadDialogProps) {
   const [status, setStatus] = useState<DownloadStatus>("idle");
   const [progress, setProgress] = useState(0);
@@ -65,27 +75,24 @@ export function DownloadDialog({
   const [initialBytes, setInitialBytes] = useState(0);
 
   const saveZip = useCallback(
-    async (controller: AbortController) => {
+    async (
+      controller: AbortController,
+      checkPermission: () => Promise<void>,
+    ) => {
       controller.signal.throwIfAborted();
       setStatus("zipping");
-      const { default: JSZip } = await import("jszip");
-      controller.signal.throwIfAborted();
       const files = selectedIds.flatMap((id) => {
         const file = zipFiles.current.get(id);
         return file ? [file] : [];
       });
       const names = uniqueDownloadNames(files.map((file) => file.name));
-      const zip = new JSZip();
-      files.forEach((file, index) => zip.file(names[index], file.blob));
-      // Image downloads use STORE to avoid recompressing JPEG/PNG/WebP data.
-      const content = await zip.generateAsync(
-        { type: "blob", compression: "STORE" },
-        (meta) => {
-          controller.signal.throwIfAborted();
-          setProgress(80 + Math.round(meta.percent * 0.2));
-        },
+      const content = await generateZip(
+        files.map((file, index) => ({ ...file, name: names[index] })),
+        controller.signal,
+        (percent) => setProgress(80 + Math.round(percent * 0.2)),
       );
       controller.signal.throwIfAborted();
+      await checkPermission();
       saveBlob(
         content,
         files.length === selectedIds.length
@@ -134,9 +141,11 @@ export function DownloadDialog({
       setInitialBytes(
         Object.values(initial).reduce((sum, item) => sum + item.bytes, 0),
       );
+      let session: DownloadSession | undefined;
       try {
+        session = await beginDownloadSession(rawEndpointBase, controller);
         if (partialZip) {
-          await saveZip(controller);
+          await saveZip(controller, session.check);
           return;
         }
         const pending = selectedIds.filter((id) =>
@@ -166,7 +175,10 @@ export function DownloadDialog({
                 image
                   ? fileURL(rawEndpointBase, image, "raw")
                   : `${rawEndpointBase}/${id}/raw`,
-                { signal: controller.signal },
+                {
+                  signal: controller.signal,
+                  headers: { "X-Download-Id": session!.id },
+                },
               );
               if (!response.ok)
                 throw new Error(`파일 다운로드 실패 (${response.status})`);
@@ -194,6 +206,7 @@ export function DownloadDialog({
               );
               if (mode === "zip") zipFiles.current.set(id, { blob, name });
               else {
+                await session!.check();
                 saveBlob(blob, uniqueDownloadNames([name])[0]);
                 downloadedIds.current.set(id, blob.size);
               }
@@ -254,18 +267,30 @@ export function DownloadDialog({
             `${failures.length}개 파일을 받지 못했습니다. 다시 시도하면 실패한 파일만 요청합니다.`,
           );
         } else if (mode === "zip") {
-          await saveZip(controller);
+          await saveZip(controller, session.check);
         } else {
           setStatus("done");
           setProgress(100);
         }
       } catch (err) {
-        if (controller.signal.aborted) setStatus("cancelled");
-        else {
+        if (controller.signal.aborted) {
+          setStatus("cancelled");
+          if (controller.signal.reason instanceof ApiError) {
+            setErrorMsg(
+              "권한 변경 또는 연결 종료로 다운로드가 중단되었습니다.",
+            );
+          } else if (
+            controller.signal.reason instanceof Error &&
+            controller.signal.reason.name !== "AbortError"
+          ) {
+            setErrorMsg("다운로드 권한을 확인하지 못해 작업을 중단했습니다.");
+          }
+        } else {
           setStatus("error");
           setErrorMsg(err instanceof Error ? err.message : "다운로드 실패");
         }
       } finally {
+        await session?.finish();
         abortRef.current = null;
       }
     },
@@ -336,6 +361,8 @@ export function DownloadDialog({
 
   // a11y: ESC 닫기 + Tab/Shift+Tab 포커스 트랩 — 다이얼로그 내부에서만 포커스 순환
   useEffect(() => {
+    if (minimized) return;
+    dialogRef.current?.focus();
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
         e.preventDefault();
@@ -382,7 +409,42 @@ export function DownloadDialog({
 
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [handleCancel]);
+  }, [handleCancel, minimized]);
+
+  if (minimized)
+    return (
+      <aside
+        aria-label="다운로드 진행"
+        className="fixed bottom-4 right-4 z-40 w-72 max-w-[calc(100vw-2rem)] rounded-xl border bg-white p-4 shadow-xl dark:bg-zinc-900"
+      >
+        <p className="text-sm font-semibold">
+          {inProgress
+            ? "다운로드 진행 중"
+            : status === "done"
+              ? "다운로드 완료"
+              : "다운로드 중단 또는 확인 필요"}
+        </p>
+        <p className="mt-1 text-xs text-zinc-500">
+          {selectedIds.length}개 · {progress}% · {formatBytes(receivedBytes)}
+        </p>
+        {errorMsg && (
+          <p role="alert" className="mt-2 text-xs text-red-600">
+            {errorMsg}
+          </p>
+        )}
+        <div className="mt-2 flex gap-2">
+          <button
+            className="min-h-11 rounded border px-3 text-sm"
+            onClick={() => onMinimizedChange?.(false)}
+          >
+            상세 보기
+          </button>
+          <button className="min-h-11 px-3 text-sm" onClick={handleCancel}>
+            {inProgress ? "중단" : "닫기"}
+          </button>
+        </div>
+      </aside>
+    );
 
   return (
     <div
@@ -403,6 +465,18 @@ export function DownloadDialog({
         <h2 className="mb-4 text-lg font-semibold text-zinc-900 dark:text-zinc-50">
           이미지 다운로드
         </h2>
+
+        {inProgress && onMinimizedChange && (
+          <button
+            className="mb-3 min-h-11 rounded border px-3 text-sm"
+            onClick={() => {
+              onMinimizedChange(true);
+              requestAnimationFrame(() => triggerRef?.current?.focus());
+            }}
+          >
+            다운로드를 계속하며 갤러리 보기
+          </button>
+        )}
 
         <p className="mb-4 text-sm text-zinc-500">
           선택된 이미지 {selectedIds.length}개를 다운로드합니다.
@@ -511,7 +585,7 @@ export function DownloadDialog({
 
           {status === "cancelled" && (
             <p className="mb-4 text-sm text-zinc-500">
-              다운로드가 취소되었습니다.
+              {errorMsg ?? "다운로드가 취소되었습니다."}
             </p>
           )}
         </div>

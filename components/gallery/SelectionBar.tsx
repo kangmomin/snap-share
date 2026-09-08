@@ -3,11 +3,13 @@
 import { useRef, useState } from "react";
 import type { DriveImage } from "@/types/drive";
 import dynamic from "next/dynamic";
-const DownloadDialog = dynamic(() => import("./DownloadDialog").then((m) => m.DownloadDialog));
+const DownloadDialog = dynamic(() =>
+  import("./DownloadDialog").then((m) => m.DownloadDialog),
+);
 
 interface SelectionBarProps {
   selectedIds: string[];
- images?: DriveImage[];
+  images?: DriveImage[];
   totalCount: number;
   rawEndpointBase: string;
   onSelectAll: () => void;
@@ -15,52 +17,69 @@ interface SelectionBarProps {
 }
 
 export function SelectionBar({
-  selectedIds, images,
+  selectedIds,
+  images,
   totalCount,
   rawEndpointBase,
   onSelectAll,
   onClear,
 }: SelectionBarProps) {
-  const [isDialogOpen, setIsDialogOpen] = useState(false);
-  // a11y: 다이얼로그가 닫힐 때 포커스를 다운로드 트리거 버튼으로 복귀시키기 위한 ref
+  const [download, setDownload] = useState<{
+    ids: string[];
+    images?: DriveImage[];
+  } | null>(null);
+  const [minimized, setMinimized] = useState(false);
   const downloadButtonRef = useRef<HTMLButtonElement>(null);
 
   return (
     <>
-      <div className="flex flex-wrap gap-3 items-center justify-between border-t border-zinc-200 bg-white px-4 py-3 shadow-lg dark:border-zinc-800 dark:bg-zinc-950">
-        <div className="flex items-center gap-3">
-          <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
-            {selectedIds.length}개 선택됨
-          </span>
+      {(selectedIds.length > 0 || download) && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t bg-white px-4 py-3 shadow-lg dark:bg-zinc-950">
+          <div className="flex items-center gap-3">
+            <span className="text-sm font-medium">
+              다운로드 대상 {selectedIds.length}개
+            </span>
+            <button
+              onClick={onSelectAll}
+              className="min-h-11 text-xs text-blue-600 hover:underline"
+            >
+              불러온 {totalCount}개 선택
+            </button>
+            <button
+              onClick={onClear}
+              className="min-h-11 text-xs text-zinc-500"
+            >
+              선택 해제
+            </button>
+          </div>
           <button
-            onClick={onSelectAll}
-            className="text-xs text-blue-600 hover:underline"
+            ref={downloadButtonRef}
+            onClick={() => {
+              if (!download)
+                setDownload({
+                  ids: [...selectedIds],
+                  images: images ? [...images] : undefined,
+                });
+              setMinimized(false);
+            }}
+            className="min-h-11 rounded-full bg-blue-600 px-4 text-sm font-medium text-white"
           >
-            불러온 {totalCount}개 선택
-          </button>
-          <button
-            onClick={onClear}
-            className="text-xs text-zinc-600 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
-          >
-            선택 해제
+            {download ? "다운로드 상세" : "다운로드"}
           </button>
         </div>
-        <button
-          ref={downloadButtonRef}
-          onClick={() => setIsDialogOpen(true)}
-          className="rounded-full bg-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-blue-700 transition-colors"
-        >
-          다운로드
-        </button>
-      </div>
-
-      {isDialogOpen && (
+      )}
+      {download && (
         <DownloadDialog
-          selectedIds={selectedIds}
- images={images}
+          selectedIds={download.ids}
+          images={download.images}
           rawEndpointBase={rawEndpointBase}
-          onClose={() => setIsDialogOpen(false)}
+          onClose={() => {
+            setDownload(null);
+            setMinimized(false);
+          }}
           triggerRef={downloadButtonRef}
+          minimized={minimized}
+          onMinimizedChange={setMinimized}
         />
       )}
     </>

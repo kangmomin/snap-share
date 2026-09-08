@@ -5,6 +5,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useModalA11y } from "@/lib/use-modal-a11y";
 import { apiFetch } from "@/lib/api/client";
 import { localDateTime } from "@/lib/datetime";
+import { updateWithDownloadConfirmation } from "@/lib/api/update-permissions";
+import { projectPermissions, type Project as ProjectModel } from "@/types/api";
 
 export interface ShareCode {
   id: string;
@@ -14,6 +16,7 @@ export interface ShareCode {
   createdAt: string;
   revokedAt: string | null;
   allowDownload?: boolean | null;
+  allowSelection?: boolean | null;
   maxUses?: number | null;
   useCount?: number;
   maxSelections?: number | null;
@@ -21,19 +24,22 @@ export interface ShareCode {
   lastActiveAt?: string | null;
   selectionCount?: number;
 }
-interface Project {
+interface Project
+  extends Pick<ProjectModel, "purpose" | "allowSelection" | "allowDownload"> {
   id: string;
   slug: string;
 }
 
 function CodeEditor({
   projectId,
+  permissions,
   initial,
   batch,
   onClose,
   triggerRef,
 }: {
   projectId: string;
+  permissions: { allowSelection: boolean; allowDownload: boolean };
   initial?: ShareCode;
   batch: boolean;
   onClose: () => void;
@@ -44,6 +50,13 @@ function CodeEditor({
   const [memo, setMemo] = useState(initial?.memo ?? "");
   const [expiry, setExpiry] = useState(localDateTime(initial?.expiresAt));
   const [permanent, setPermanent] = useState(!initial?.expiresAt);
+  const [selection, setSelection] = useState(
+    initial?.allowSelection == null
+      ? "default"
+      : initial.allowSelection
+        ? "yes"
+        : "no",
+  );
   const [download, setDownload] = useState(
     initial?.allowDownload == null
       ? "default"
@@ -68,19 +81,42 @@ function CodeEditor({
         recipients: batch ? recipients : undefined,
         expiresAt: permanent ? null : new Date(expiry).toISOString(),
         allowDownload: download === "default" ? null : download === "yes",
+        allowSelection: selection === "default" ? null : selection === "yes",
         maxUses: uses ? Number(uses) : null,
         maxSelections: limit ? Number(limit) : null,
       };
+      if (initial)
+        return updateWithDownloadConfirmation(
+          `/api/projects/${projectId}/codes/${initial.id}`,
+          payload,
+        );
       return apiFetch(
-        `/api/projects/${projectId}/codes${initial ? `/${initial.id}` : batch ? "/batch" : ""}`,
+        `/api/projects/${projectId}/codes${batch ? "/batch" : ""}`,
         {
-          method: initial ? "PATCH" : "POST",
+          method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         },
       );
     },
-    onSuccess: async () => {
+    onSuccess: async (result) => {
+      if (result === null) {
+        setSelection(
+          initial?.allowSelection == null
+            ? "default"
+            : initial.allowSelection
+              ? "yes"
+              : "no",
+        );
+        setDownload(
+          initial?.allowDownload == null
+            ? "default"
+            : initial.allowDownload
+              ? "yes"
+              : "no",
+        );
+        return;
+      }
       await queryClient.invalidateQueries({
         queryKey: ["project-codes", projectId],
       });
@@ -151,6 +187,26 @@ function CodeEditor({
           />
         )}
         <label className="block text-sm">
+          셀렉 권한
+          <select
+            aria-label="셀렉 권한"
+            value={selection}
+            onChange={(event) => setSelection(event.target.value)}
+            className="mt-1 min-h-11 w-full rounded border bg-transparent p-2"
+          >
+            <option value="default">프로젝트 권한에 따름</option>
+            <option value="yes" disabled={!permissions.allowSelection}>
+              허용
+            </option>
+            <option value="no">차단</option>
+          </select>
+          {!permissions.allowSelection && (
+            <span className="text-xs text-zinc-500">
+              현재 프로젝트에서 셀렉이 차단되어 있습니다.
+            </span>
+          )}
+        </label>
+        <label className="block text-sm">
           원본 다운로드
           <select
             aria-label="원본 다운로드"
@@ -158,10 +214,17 @@ function CodeEditor({
             onChange={(e) => setDownload(e.target.value)}
             className="mt-1 min-h-11 w-full rounded border bg-transparent p-2"
           >
-            <option value="default">프로젝트 용도에 따름</option>
-            <option value="yes">허용</option>
+            <option value="default">프로젝트 권한에 따름</option>
+            <option value="yes" disabled={!permissions.allowDownload}>
+              허용
+            </option>
             <option value="no">차단</option>
           </select>
+          {!permissions.allowDownload && (
+            <span className="text-xs text-zinc-500">
+              현재 프로젝트에서 다운로드가 차단되어 있습니다.
+            </span>
+          )}
         </label>
         <label className="block text-sm">
           최대 입장 횟수 (비우면 무제한)
@@ -524,6 +587,7 @@ export function ShareCodesSection({
       {editor && (
         <CodeEditor
           projectId={project.id}
+          permissions={projectPermissions(project)}
           initial={editor.initial}
           batch={editor.batch}
           onClose={closeEditor}

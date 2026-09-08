@@ -10,12 +10,14 @@ import { LoadingScreen } from "@/components/LoadingScreen";
 import { NotFoundScreen } from "@/components/NotFoundScreen";
 import { CodeEntryForm } from "./CodeEntryForm";
 import { LoginRecommendModal } from "./LoginRecommendModal";
-import type { GuestPolicy } from "@/types/api";
+import { projectPermissions, type GuestPolicy } from "@/types/api";
 
 interface SlugMeta {
   id: string;
   title: string;
-  purpose: "download" | "select";
+  purpose?: "download" | "select";
+  allowSelection?: boolean;
+  allowDownload?: boolean;
   hasAccess: boolean;
   isOwner: boolean;
   codeId: string;
@@ -38,6 +40,7 @@ export function SlugClient() {
     queryKey: ["s-meta", slug],
     queryFn: ({ signal }) => apiFetch<SlugMeta>(`/api/s/${slug}`, { signal }),
     enabled: !!slug && slug !== "__shell",
+    refetchInterval: (query) => (query.state.data?.hasAccess ? 5000 : false),
     // 결정적 4xx 는 재시도해도 결과가 같으므로 재시도하지 않는다
     retry: (failureCount, err) =>
       !(err instanceof ApiError && [400, 401, 403, 404].includes(err.status)) &&
@@ -61,7 +64,7 @@ export function SlugClient() {
     return <LoadingScreen />;
   }
 
-  if (metaQuery.isError) {
+  if (metaQuery.isError && !metaQuery.data) {
     return (
       <ErrorScreen
         message="갤러리를 불러오지 못했습니다"
@@ -83,7 +86,11 @@ export function SlugClient() {
         </div>
       </header>
 
-      {meta.sharingPaused && !meta.isOwner ? <p className="p-10 text-center">이 프로젝트의 공유가 일시 중지되었거나 종료되었습니다.</p> : meta.hasAccess && !urlCode ? (
+      {meta.sharingPaused && !meta.isOwner ? (
+        <p className="p-10 text-center">
+          이 프로젝트의 공유가 일시 중지되었거나 종료되었습니다.
+        </p>
+      ) : meta.hasAccess && !urlCode ? (
         <>
           {/* 갤러리 */}
           <div className="flex flex-1 flex-col">
@@ -92,18 +99,39 @@ export function SlugClient() {
               codeId={meta.codeId}
               listEndpoint={`/api/s/${slug}/files`}
               rawEndpointBase={`/api/s/${slug}/files`}
-              queryKey={["slug-files", slug, meta.folderId, meta.codeId, meta.isOwner, meta.folderVersion]}
-              mode={meta.purpose}
+              queryKey={[
+                "slug-files",
+                slug,
+                meta.folderId,
+                meta.codeId,
+                meta.isOwner,
+                meta.folderVersion,
+              ]}
+              canSelect={
+                meta.guest?.allowSelection ??
+                projectPermissions(meta).allowSelection
+              }
               isOwner={meta.isOwner}
-              canDownload={meta.isOwner ? true : meta.guest?.allowDownload ?? meta.purpose === "download"}
+              canDownload={
+                meta.isOwner
+                  ? true
+                  : (meta.guest?.allowDownload ??
+                    projectPermissions(meta).allowDownload)
+              }
               selectionsEndpoint={`/api/s/${slug}/selections`}
               onAuthError={() => {
-                queryClient.setQueryData<SlugMeta>(["s-meta", slug], (old) => old ? { ...old, hasAccess: false } : old);
-                void queryClient.invalidateQueries({ queryKey: ["s-meta", slug] });
+                queryClient.setQueryData<SlugMeta>(["s-meta", slug], (old) =>
+                  old ? { ...old, hasAccess: false } : old,
+                );
+                void queryClient.invalidateQueries({
+                  queryKey: ["s-meta", slug],
+                });
                 // 게스트 쿠키가 만료되어 코드 재입력이 필요해졌으므로, 다음 게스트에게
                 // 이전 게스트의 셀렉 캐시가 보이지 않도록 제거
                 queryClient.removeQueries({
-                  queryKey: guestSelectionsQueryKey(`/api/s/${slug}/selections`),
+                  queryKey: guestSelectionsQueryKey(
+                    `/api/s/${slug}/selections`,
+                  ),
                 });
               }}
             />

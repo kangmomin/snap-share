@@ -1,5 +1,6 @@
 import { test as base, expect, type Page } from "@playwright/test";
 import type { DriveImage } from "../../types/drive";
+import { randomUUID } from "node:crypto";
 
 export const projectId = "11111111-1111-4111-8111-111111111111";
 export const codeId = "22222222-2222-4222-8222-222222222222";
@@ -25,8 +26,21 @@ export async function mockGallery(page: Page, options: { select?: boolean; count
 
 export const test = base.extend({
   page: async ({ page }, runPage) => {
+    const downloads = new Set<string>();
     await page.addInitScript(() => { try { localStorage.setItem("snapshare_login_dismissed", "1"); } catch {} });
     await page.route("**/api/**", (route) => {
+      const download = new URL(route.request().url()).pathname.match(/^\/api\/(?:projects|s)\/[^/]+\/downloads(?:\/([^/]+))?$/);
+      if (download) {
+        if (route.request().method() === "POST") {
+          const id = randomUUID(); downloads.add(id);
+          return route.fulfill({ status: 201, json: { id } });
+        }
+        if (route.request().method() === "DELETE") {
+          downloads.delete(download[1]);
+          return route.fulfill({ status: 204 });
+        }
+        return downloads.has(download[1]) ? route.fulfill({ json: { id: download[1] } }) : route.fulfill({ status: 409, json: { error: "DOWNLOAD_CANCELLED" } });
+      }
       if (new URL(route.request().url()).pathname === "/api/me") return route.fulfill({ json: { user: null } });
       return route.fulfill({ status: 404, json: { error: "UNMOCKED_API" } });
     });

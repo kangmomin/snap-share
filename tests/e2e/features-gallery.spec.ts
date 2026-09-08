@@ -178,15 +178,15 @@ test("nested folder navigation resets temporary selection and sends bound path",
   });
   await page.goto("/s/gallery");
   await page
-    .getByRole("checkbox", { name: "photo0.jpg 선택", exact: true })
+    .getByRole("checkbox", { name: "photo0.jpg 다운로드 선택", exact: true })
     .click();
   await page.getByRole("button", { name: "📁 Session" }).click();
-  await expect(page.getByText("1개 선택됨")).toHaveCount(0);
+  await expect(page.getByText("다운로드 대상 1개")).toHaveCount(0);
   await expect(
     page.getByRole("navigation", { name: "폴더 경로" }),
   ).toContainText("Session");
   await page
-    .getByRole("checkbox", { name: "photo10.jpg 선택", exact: true })
+    .getByRole("checkbox", { name: "photo10.jpg 다운로드 선택", exact: true })
     .click();
   await page.getByRole("button", { name: "다운로드", exact: true }).click();
   let path = "";
@@ -315,7 +315,7 @@ test("media viewers use authorized previews and download reports received bytes"
   );
   await page.getByRole("button", { name: "릴스 닫기" }).click();
   await page
-    .getByRole("checkbox", { name: "photo.jpg 선택", exact: true })
+    .getByRole("checkbox", { name: "photo.jpg 다운로드 선택", exact: true })
     .click();
   await page.getByRole("button", { name: "다운로드", exact: true }).click();
   await expect(page.getByText(/예상 용량 8 B/)).toBeVisible();

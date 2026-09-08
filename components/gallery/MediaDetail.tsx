@@ -59,8 +59,8 @@ export function MediaDetail({
             className="flex items-center justify-center"
           >
             <ImagePreview
-              key={`${image.id}:${original}:${image.fullUrl}`}
-              src={original ? preview : image.fullUrl}
+              key={`${image.id}:${original && allowOriginal}:${image.fullUrl}`}
+              src={original && allowOriginal ? preview : image.fullUrl}
               fallbackSrc={image.thumbnailUrl}
               alt={image.name}
               onRefresh={onRefresh}

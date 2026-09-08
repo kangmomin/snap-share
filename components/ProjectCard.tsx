@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api/client";
-import type { Project } from "@/types/api";
+import { projectPermissions, type Project } from "@/types/api";
 import type { ListImagesResult } from "@/types/drive";
 import { ImagePreview } from "@/components/gallery/ImagePreview";
 
@@ -100,8 +100,13 @@ export function ProjectCard({ project }: { project: Project }) {
         </div>
         <h2 className="truncate font-semibold">{project.title}</h2>
         <p className="mt-1 text-xs text-zinc-500">
-          {project.purpose === "select" ? "셀렉용" : "다운로드용"} ·{" "}
-          {project.shareMode === "private" ? "비공개 연결" : "공개 링크"} ·{" "}
+          {[
+            projectPermissions(project).allowSelection && "셀렉 허용",
+            projectPermissions(project).allowDownload && "다운로드 허용",
+          ]
+            .filter(Boolean)
+            .join(" · ")}{" "}
+          · {project.shareMode === "private" ? "비공개 연결" : "공개 링크"} ·{" "}
           {lifecycle === "archived"
             ? "보관됨"
             : lifecycle === "trashed"
@@ -119,7 +124,8 @@ export function ProjectCard({ project }: { project: Project }) {
         {files.isError && (
           <p className="mt-2 text-xs text-zinc-500">Drive 상태 확인 필요</p>
         )}
-        {project.purpose === "select" && (
+        {(projectPermissions(project).allowSelection ||
+          !!project.selectionCount) && (
           <p className="mt-2 text-sm">
             최종 제출 {project.submittedCount ?? 0}/{project.codeCount ?? 0}명 ·
             평가된 파일 {project.selectionCount ?? 0}개

@@ -115,7 +115,7 @@ test("blocked localStorage and unavailable thumbnails do not remove photos", asy
   await page.goto("/s/gallery");
   await page.getByRole("button", { name: "지금은 둘러보기" }).click();
   await expect(page.getByRole("button", { name: "photo0.jpg 크게 보기" })).toContainText("미리보기를 불러올 수 없습니다");
-  await expect(page.getByRole("checkbox", { name: "photo0.jpg 선택" })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "photo0.jpg 다운로드 선택" })).toBeVisible();
   expect(errors).toEqual([]);
 });
 

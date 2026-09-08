@@ -6,7 +6,7 @@ import { uniqueDownloadNames } from "../../lib/download";
 async function openDownload(page: import("@playwright/test").Page, count = 3) {
   await mockGallery(page, { count });
   await page.goto("/s/gallery");
-  await page.getByRole("checkbox", { name: "photo0.jpg 선택", exact: true }).click();
+  await page.getByRole("checkbox", { name: "photo0.jpg 다운로드 선택", exact: true }).click();
   await page.getByRole("button", { name: `불러온 ${count}개 선택` }).click();
   await page.getByRole("button", { name: "다운로드", exact: true }).click();
 }
@@ -74,7 +74,7 @@ test("leaving the owner gallery stops queued downloads", async ({ page }) => {
   await mockGallery(page, { owner: true, count: 10 });
   await page.goto("/dashboard");
   await page.getByRole("link", { name: /Test project/ }).click();
-  await page.getByRole("checkbox", { name: "photo0.jpg 선택", exact: true }).click();
+  await page.getByRole("checkbox", { name: "photo0.jpg 다운로드 선택", exact: true }).click();
   await page.getByRole("button", { name: "불러온 10개 선택" }).click();
   await page.getByRole("button", { name: "다운로드", exact: true }).click();
   let requests = 0;

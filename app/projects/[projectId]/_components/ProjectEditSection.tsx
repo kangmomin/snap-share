@@ -8,7 +8,9 @@ import Link from "next/link";
 import { FolderDiagnosis } from "@/components/FolderDiagnosis";
 import { localDateTime } from "@/lib/datetime";
 import { apiFetch } from "@/lib/api/client";
-import type { Project } from "@/types/api";
+import { projectPermissions, type Project } from "@/types/api";
+import { ProjectPermissions } from "@/components/ProjectPermissions";
+import { updateWithDownloadConfirmation } from "@/lib/api/update-permissions";
 
 interface ProjectEditSectionProps {
   project: Project;
@@ -92,7 +94,9 @@ export function ProjectEditSection({ project }: ProjectEditSectionProps) {
     localDateTime(project.selectionDeadline),
   );
   const isOwner = !project.role || project.role === "owner";
-  const [purpose, setPurpose] = useState(project.purpose);
+  const [permissions, setPermissions] = useState(() =>
+    projectPermissions(project),
+  );
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
@@ -141,18 +145,27 @@ export function ProjectEditSection({ project }: ProjectEditSectionProps) {
         body.selectionDeadline = deadline
           ? new Date(deadline).toISOString()
           : null;
-      // 용도를 변경한 경우에만 포함
-      if (purpose !== project.purpose) body.purpose = purpose;
+      const currentPermissions = projectPermissions(project);
+      if (!permissions.allowSelection && !permissions.allowDownload)
+        throw new Error("셀렉 또는 다운로드 권한을 하나 이상 허용해 주세요.");
+      if (permissions.allowSelection !== currentPermissions.allowSelection)
+        body.allowSelection = permissions.allowSelection;
+      if (permissions.allowDownload !== currentPermissions.allowDownload)
+        body.allowDownload = permissions.allowDownload;
 
       if (Object.keys(body).length === 0) {
         setSaveSuccess(true);
         return;
       }
-      const updated = await apiFetch<Project>(`/api/projects/${project.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
+      const updated = await updateWithDownloadConfirmation<Project>(
+        `/api/projects/${project.id}`,
+        body,
+      );
+      if (!updated) {
+        setPermissions(currentPermissions);
+        return;
+      }
+      setPermissions(projectPermissions(updated));
 
       setSaveSuccess(true);
       setFolderUrl("");
@@ -322,7 +335,7 @@ export function ProjectEditSection({ project }: ProjectEditSectionProps) {
           />
           공유 일시 중지
         </label>
-        {purpose === "select" && (
+        {permissions.allowSelection && (
           <label className="flex flex-col gap-2 text-sm">
             평가 마감 일시 (선택)
             <input
@@ -333,50 +346,7 @@ export function ProjectEditSection({ project }: ProjectEditSectionProps) {
             />
           </label>
         )}
-        {/* 용도 */}
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1 text-sm font-medium text-zinc-700 dark:text-zinc-300">
-            용도
-          </legend>
-          <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-zinc-200 p-3 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800">
-            <input
-              type="radio"
-              name="edit-purpose"
-              value="download"
-              checked={purpose === "download"}
-              onChange={() => setPurpose("download")}
-              className="mt-0.5"
-            />
-            <span className="text-sm">
-              <span className="font-medium text-zinc-900 dark:text-zinc-50">
-                다운로드용
-              </span>
-              <span className="block text-xs text-zinc-500">
-                일반 갤러리. 게스트가 이미지를 선택해 다운로드할 수 있습니다.
-              </span>
-            </span>
-          </label>
-          <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-zinc-200 p-3 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800">
-            <input
-              type="radio"
-              name="edit-purpose"
-              value="select"
-              checked={purpose === "select"}
-              onChange={() => setPurpose("select")}
-              className="mt-0.5"
-            />
-            <span className="text-sm">
-              <span className="font-medium text-zinc-900 dark:text-zinc-50">
-                셀렉용
-              </span>
-              <span className="block text-xs text-zinc-500">
-                게스트가 좋아요(♡)와 별점(★ 1–5)을 매깁니다. 결과는 관리자와
-                지정한 열람자가 확인합니다. 원본 다운로드는 기본 차단이며
-                코드별로 허용할 수 있습니다.
-              </span>
-            </span>
-          </label>
-        </fieldset>
+        <ProjectPermissions {...permissions} onChange={setPermissions} />
 
         {saveError && (
           <p role="alert" className="text-sm text-red-500">

@@ -4,7 +4,10 @@ export interface Project {
   folderId: string;
   resourceKey: string;
   shareMode: "token" | "public" | "private";
-  purpose: "download" | "select";
+  /** Compatibility with galleries created before independent permissions. */
+  purpose?: "download" | "select";
+  allowSelection?: boolean;
+  allowDownload?: boolean;
   slug: string;
   updatedAt: string;
   role?: "owner" | "editor" | "viewer";
@@ -21,7 +24,17 @@ export interface Project {
 export interface GuestPolicy {
   label?: string | null;
   allowDownload?: boolean;
+  allowSelection?: boolean;
   maxSelections?: number | null;
   submittedAt?: string | null;
   lastActiveAt?: string | null;
+}
+
+export function projectPermissions(
+  project: Pick<Project, "purpose" | "allowSelection" | "allowDownload">,
+) {
+  return {
+    allowSelection: project.allowSelection ?? project.purpose === "select",
+    allowDownload: project.allowDownload ?? project.purpose !== "select",
+  };
 }

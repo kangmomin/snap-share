@@ -143,22 +143,12 @@ export function SelectionsClient() {
           />
         )}
 
-        {project.purpose !== "select" ? (
-          <div className="rounded-xl border border-amber-300 bg-amber-50 p-6 text-amber-800 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300">
-            <p className="font-medium">셀렉용 프로젝트가 아닙니다.</p>
-            <p className="mt-1 text-sm">
-              프로젝트 설정에서 용도를 &quot;셀렉용&quot;으로 변경해야 결과를
-              수집할 수 있습니다.
-            </p>
-          </div>
-        ) : (
-          <SelectionResultsView
-            projectId={projectId}
-            initialRows={rows}
-            participants={selectionsQuery.data?.participants}
-            canDownload={project.role !== "viewer"}
-          />
-        )}
+        <SelectionResultsView
+          projectId={projectId}
+          initialRows={rows}
+          participants={selectionsQuery.data?.participants}
+          canDownload={project.role !== "viewer"}
+        />
       </div>
     </main>
   );

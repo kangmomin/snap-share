@@ -9,6 +9,7 @@ import {
   Fragment,
 } from "react";
 import { captureDay } from "@/lib/media";
+import { SelectionCheckbox } from "./SelectionCheckbox";
 import { ImagePreview } from "./ImagePreview";
 import type { DriveImage } from "@/types/drive";
 import type { GuestSelection } from "./GalleryView";
@@ -25,9 +26,10 @@ interface GridViewProps {
   hasNextPage: boolean | undefined;
   isFetchingNextPage: boolean;
   onOpenReels: (index: number) => void;
-  /** true: 셀렉 모드(게스트). 체크박스/드래그 대신 ♡/별점 뱃지 표시. */
-  selectMode?: boolean;
-  /** 셀렉 모드에서 이미지별 게스트 평가 상태 (id 기준) */
+  /** 셀렉 권한이 있으면 체크와 독립적인 하트·별점 평가를 표시한다. */
+  canSelect?: boolean;
+  markForDownload?: boolean;
+  /** 셀렉 권한이 있을 때 이미지별 게스트 평가 상태 (id 기준) */
   guestSelections?: Map<string, GuestSelection>;
   onUpdateSelection?: (
     image: DriveImage,
@@ -64,7 +66,8 @@ export function GridView({
   hasNextPage,
   isFetchingNextPage,
   onOpenReels,
-  selectMode = false,
+  canSelect = false,
+  markForDownload,
   guestSelections,
   onUpdateSelection,
   readOnly,
@@ -257,7 +260,8 @@ export function GridView({
             onToggleSelect={onToggleSelect}
             onOpenReels={onOpenReels}
             registerItem={registerItem}
-            selectMode={selectMode}
+            canSelect={canSelect}
+            markForDownload={markForDownload}
             selection={guestSelections?.get(img.id)}
             onUpdateSelection={onUpdateSelection}
             readOnly={readOnly}
@@ -298,7 +302,8 @@ interface GridItemProps {
   onToggleSelect: (id: string) => void;
   onOpenReels: (index: number) => void;
   registerItem: (id: string, el: HTMLDivElement | null) => void;
-  selectMode?: boolean;
+  canSelect?: boolean;
+  markForDownload?: boolean;
   selection?: GuestSelection;
   onUpdateSelection?: (
     image: DriveImage,
@@ -314,7 +319,8 @@ const GridItem = memo(function GridItem({
   onToggleSelect,
   onOpenReels,
   registerItem,
-  selectMode = false,
+  canSelect = false,
+  markForDownload,
   selection,
   onUpdateSelection,
   readOnly,
@@ -346,46 +352,17 @@ const GridItem = memo(function GridItem({
         />
       </button>
 
-      {
-        <button
-          type="button"
-          role="checkbox"
-          aria-checked={isSelected}
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggleSelect(image.id);
-          }}
-          aria-label={`${image.name} 선택`}
-          className={`absolute left-1.5 top-1.5 flex h-11 w-11 items-center justify-center rounded-full border-2 transition-all ${
-            isSelected
-              ? "border-blue-500 bg-blue-500 text-white"
-              : "border-white bg-black/30 text-transparent group-hover:text-white"
-          }`}
-        >
-          {isSelected && (
-            <svg
-              width="12"
-              height="12"
-              viewBox="0 0 12 12"
-              fill="currentColor"
-              aria-hidden="true"
-            >
-              <path
-                d="M10 3L5 8.5 2 5.5"
-                stroke="currentColor"
-                strokeWidth="2"
-                fill="none"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          )}
-        </button>
-      }
+      <SelectionCheckbox
+        name={image.name}
+        checked={isSelected}
+        forDownload={markForDownload}
+        onToggle={() => onToggleSelect(image.id)}
+        className="absolute left-1.5 top-1.5"
+      />
       <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-black/60 px-2 py-1 text-xs text-white">
         <span className="block truncate">{image.name}</span>
       </div>
-      {selectMode && (
+      {canSelect && (
         <fieldset
           disabled={readOnly}
           className="absolute right-1 top-1 flex flex-col items-end gap-1 disabled:opacity-60"

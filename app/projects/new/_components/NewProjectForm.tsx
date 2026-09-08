@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
+import { ProjectPermissions } from "@/components/ProjectPermissions";
 import { FolderDiagnosis } from "@/components/FolderDiagnosis";
 import { apiFetch } from "@/lib/api/client";
 
@@ -12,7 +13,10 @@ export function NewProjectForm() {
   const queryClient = useQueryClient();
   const [title, setTitle] = useState("");
   const [folderUrl, setFolderUrl] = useState("");
-  const [purpose, setPurpose] = useState<"download" | "select">("download");
+  const [permissions, setPermissions] = useState({
+    allowSelection: false,
+    allowDownload: true,
+  });
   const [shareMode, setShareMode] = useState<"public" | "private">("public");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -23,6 +27,8 @@ export function NewProjectForm() {
     setIsSubmitting(true);
 
     try {
+      if (!permissions.allowSelection && !permissions.allowDownload)
+        throw new Error("셀렉 또는 다운로드 권한을 하나 이상 허용해 주세요.");
       const project = await apiFetch<{ id: string }>("/api/projects", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -31,7 +37,7 @@ export function NewProjectForm() {
           title: title.trim(),
           folderUrl,
           shareMode,
-          purpose,
+          ...permissions,
         }),
       });
 
@@ -146,50 +152,7 @@ export function NewProjectForm() {
       </div>
 
       <FolderDiagnosis folderUrl={folderUrl} shareMode={shareMode} />
-      {/* 용도 */}
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 text-sm font-medium text-zinc-700 dark:text-zinc-300">
-          용도
-        </legend>
-        <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-zinc-200 p-3 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800">
-          <input
-            type="radio"
-            name="purpose"
-            value="download"
-            checked={purpose === "download"}
-            onChange={() => setPurpose("download")}
-            className="mt-0.5"
-          />
-          <span className="text-sm">
-            <span className="font-medium text-zinc-900 dark:text-zinc-50">
-              다운로드용
-            </span>
-            <span className="block text-xs text-zinc-500">
-              일반 갤러리. 게스트가 이미지를 선택해 다운로드할 수 있습니다.
-            </span>
-          </span>
-        </label>
-        <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-zinc-200 p-3 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800">
-          <input
-            type="radio"
-            name="purpose"
-            value="select"
-            checked={purpose === "select"}
-            onChange={() => setPurpose("select")}
-            className="mt-0.5"
-          />
-          <span className="text-sm">
-            <span className="font-medium text-zinc-900 dark:text-zinc-50">
-              셀렉용
-            </span>
-            <span className="block text-xs text-zinc-500">
-              게스트가 좋아요(♡)와 별점(★ 1–5)을 매깁니다. 결과는 관리자와
-              지정한 열람자가 확인합니다. 원본 다운로드는 기본 차단이며 코드별로
-              허용할 수 있습니다.
-            </span>
-          </span>
-        </label>
-      </fieldset>
+      <ProjectPermissions {...permissions} onChange={setPermissions} />
 
       {/* 에러 */}
       {error && (

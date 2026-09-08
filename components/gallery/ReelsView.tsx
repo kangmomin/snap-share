@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { SelectionCheckbox } from "./SelectionCheckbox";
 import { MediaDetail } from "./MediaDetail";
 import { X } from "lucide-react";
 import type { DriveImage } from "@/types/drive";
@@ -19,14 +20,15 @@ interface ReelsViewProps {
   isFetchingNextPage: boolean;
   /** ESC 또는 X 버튼으로 그리드 모드로 복귀 */
   onExitReels?: () => void;
-  /** 셀렉 모드 — 다운로드용 selection 대신 ♡/별점 UI 사용 */
-  selectMode?: boolean;
+  /** 체크 상태와 독립적인 하트·별점 평가 권한 */
+  canSelect?: boolean;
+  markForDownload?: boolean;
   readOnly?: boolean;
   allowOriginal?: boolean;
   rawEndpointBase?: string;
-  /** 셀렉 모드에서 이미지별 게스트 평가 상태 */
+  /** 셀렉 권한이 있을 때 이미지별 게스트 평가 상태 */
   guestSelections?: Map<string, GuestSelection>;
-  /** 셀렉 모드에서 평가 갱신 — 낙관적 업데이트 후 서버 POST */
+  /** 셀렉 권한이 있을 때 평가 갱신 — 낙관적 업데이트 후 서버 POST */
   onUpdateSelection?: (
     image: DriveImage,
     patch: Partial<GuestSelection>,
@@ -44,7 +46,8 @@ export function ReelsView({
   hasNextPage,
   isFetchingNextPage,
   onExitReels,
-  selectMode = false,
+  canSelect = false,
+  markForDownload,
   guestSelections,
   onUpdateSelection,
   readOnly,
@@ -257,89 +260,87 @@ export function ReelsView({
         </motion.div>
       </AnimatePresence>
 
-      {/* 하단 UI — 셀렉 모드: ♡ 토글 + 별점 1-5 / 일반 모드: 다운로드용 ♡ 토글 */}
-      {selectMode ? (
-        <div className="absolute bottom-4 left-0 right-0 flex items-center justify-between gap-4 px-4">
-          {/* 별점 1~5 */}
-          <div
-            className="flex items-center gap-1"
-            role="radiogroup"
-            aria-label={`${currentImage.name} 별점`}
-            onKeyDown={(e) => {
-              if (
-                ![
-                  "ArrowDown",
-                  "ArrowUp",
-                  "ArrowLeft",
-                  "ArrowRight",
-                  "Home",
-                  "End",
-                ].includes(e.key)
-              )
-                return;
-              e.preventDefault();
-              e.stopPropagation();
-              const buttons = Array.from(
-                e.currentTarget.querySelectorAll<HTMLButtonElement>(
-                  '[role="radio"]',
-                ),
-              );
-              const index = buttons.indexOf(e.target as HTMLButtonElement);
-              const next =
-                e.key === "Home"
-                  ? 0
-                  : e.key === "End"
-                    ? 4
-                    : (index +
-                        (["ArrowRight", "ArrowDown"].includes(e.key) ? 1 : 4)) %
-                      5;
-              buttons[next]?.focus();
-              onUpdateSelection?.(currentImage, { rating: next + 1 });
-            }}
-          >
-            {([1, 2, 3, 4, 5] as const).map((star) => {
-              const filled = guestRating !== null && star <= guestRating;
-              return (
-                <button
-                  key={star}
-                  type="button"
-                  role="radio"
-                  disabled={readOnly}
-                  aria-checked={guestRating === star}
-                  tabIndex={star === (guestRating ?? 1) ? 0 : -1}
-                  aria-label={`${star}점`}
-                  onClick={() => handleRatingClick(star)}
-                  className="flex min-h-11 min-w-11 items-center justify-center motion-safe:active:scale-90 disabled:opacity-50"
-                >
-                  <StarIcon isFilled={filled} />
-                </button>
-              );
-            })}
+      <div className="absolute bottom-4 left-0 right-0 flex flex-wrap items-center justify-between gap-2 bg-black/50 px-4 py-2">
+        <SelectionCheckbox
+          name={currentImage.name}
+          checked={isSelected}
+          forDownload={markForDownload}
+          onToggle={() => onToggleSelect(currentImage.id)}
+        />
+        {canSelect && (
+          <div className="flex flex-wrap items-center gap-2">
+            {/* 별점 1~5 */}
+            <div
+              className="flex items-center gap-1"
+              role="radiogroup"
+              aria-label={`${currentImage.name} 별점`}
+              onKeyDown={(e) => {
+                if (
+                  ![
+                    "ArrowDown",
+                    "ArrowUp",
+                    "ArrowLeft",
+                    "ArrowRight",
+                    "Home",
+                    "End",
+                  ].includes(e.key)
+                )
+                  return;
+                e.preventDefault();
+                e.stopPropagation();
+                const buttons = Array.from(
+                  e.currentTarget.querySelectorAll<HTMLButtonElement>(
+                    '[role="radio"]',
+                  ),
+                );
+                const index = buttons.indexOf(e.target as HTMLButtonElement);
+                const next =
+                  e.key === "Home"
+                    ? 0
+                    : e.key === "End"
+                      ? 4
+                      : (index +
+                          (["ArrowRight", "ArrowDown"].includes(e.key)
+                            ? 1
+                            : 4)) %
+                        5;
+                buttons[next]?.focus();
+                onUpdateSelection?.(currentImage, { rating: next + 1 });
+              }}
+            >
+              {([1, 2, 3, 4, 5] as const).map((star) => {
+                const filled = guestRating !== null && star <= guestRating;
+                return (
+                  <button
+                    key={star}
+                    type="button"
+                    role="radio"
+                    disabled={readOnly}
+                    aria-checked={guestRating === star}
+                    tabIndex={star === (guestRating ?? 1) ? 0 : -1}
+                    aria-label={`${star}점`}
+                    onClick={() => handleRatingClick(star)}
+                    className="flex min-h-11 min-w-11 items-center justify-center motion-safe:active:scale-90 disabled:opacity-50"
+                  >
+                    <StarIcon isFilled={filled} />
+                  </button>
+                );
+              })}
+            </div>
+            {/* 좋아요 */}
+            <button
+              type="button"
+              onClick={handleSelectLike}
+              disabled={readOnly}
+              aria-pressed={guestLiked}
+              aria-label={`${currentImage.name} ${guestLiked ? "좋아요 해제" : "좋아요"}`}
+              className="flex min-h-11 min-w-11 items-center justify-center motion-safe:active:scale-90 disabled:opacity-50"
+            >
+              <HeartIcon isFilled={guestLiked} />
+            </button>
           </div>
-          {/* 좋아요 */}
-          <button
-            type="button"
-            onClick={handleSelectLike}
-            disabled={readOnly}
-            aria-pressed={guestLiked}
-            aria-label={`${currentImage.name} ${guestLiked ? "좋아요 해제" : "좋아요"}`}
-            className="flex min-h-11 min-w-11 items-center justify-center motion-safe:active:scale-90 disabled:opacity-50"
-          >
-            <HeartIcon isFilled={guestLiked} />
-          </button>
-        </div>
-      ) : (
-        <div className="absolute bottom-4 left-0 right-0 flex items-center justify-end px-4">
-          <button
-            onClick={() => onToggleSelect(currentImage.id)}
-            aria-pressed={isSelected}
-            aria-label={`${currentImage.name} ${isSelected ? "선택 해제" : "선택"}`}
-            className="flex min-h-11 min-w-11 items-center justify-center motion-safe:active:scale-90 disabled:opacity-50"
-          >
-            <HeartIcon isFilled={isSelected} />
-          </button>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* 키보드 네비게이션 (데스크톱) */}
       {safeIndex > 0 && (

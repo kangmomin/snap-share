@@ -1,18 +1,22 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, mockGallery, projectId } from "./fixtures";
 
-/**
- * 스모크 테스트: 로그인 페이지가 정상적으로 렌더링되는지 확인한다.
- * OAuth 의존성 때문에 실제 로그인 플로우는 자동화하지 않는다.
- */
-test("홈페이지가 렌더링되고 Google 로그인 버튼이 표시된다", async ({ page }) => {
+test("home and direct static routes render the current product", async ({ page }) => {
   await page.goto("/");
+  await expect(page).toHaveTitle(/snap-share/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Google Drive 폴더를");
+  await expect(page.getByRole("button", { name: /Google로 시작하기/ }).first()).toBeVisible();
+  await page.goto("/policy");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+});
 
-  // 타이틀 확인
-  await expect(page).toHaveTitle(/Snap Share/);
-
-  // 앱 제목 텍스트 확인
-  await expect(page.getByRole("heading", { name: "Snap Share" })).toBeVisible();
-
-  // Google 로그인 버튼 확인 (미로그인 상태)
-  await expect(page.getByRole("button", { name: /Google로 로그인/ })).toBeVisible();
+test("production shells support owner Link navigation and reload", async ({ page }) => {
+  await mockGallery(page, { owner: true });
+  await page.goto("/dashboard");
+  await page.getByRole("link", { name: /Test project/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/projects/${projectId}$`));
+  await expect(page.getByRole("button", { name: "photo0.jpg 크게 보기" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "갤러리 미리보기" })).toBeVisible();
+  await page.getByRole("link", { name: "← 대시보드" }).click();
+  await expect(page.getByRole("heading", { name: "내 프로젝트" })).toBeVisible();
 });

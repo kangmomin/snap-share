@@ -7,15 +7,15 @@ export default defineConfig({
   reporter: "list",
 
   use: {
-    baseURL: "http://localhost:3000",
-    trace: "on-first-retry",
+    baseURL: "http://127.0.0.1:3100",
+    trace: "retain-on-failure",
   },
 
-  // 로컬에서 dev 서버 자동 시작 (CI 에서는 별도 실행)
+  // The npm e2e command builds the static export before starting the Go preview.
   webServer: {
-    command: "npm run dev",
-    url: "http://localhost:3000",
-    reuseExistingServer: !process.env.CI,
+    command: "npm run preview",
+    url: "http://127.0.0.1:3100",
+    reuseExistingServer: false,
     timeout: 60_000,
   },
 

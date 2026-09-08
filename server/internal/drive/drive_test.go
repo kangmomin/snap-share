@@ -31,8 +31,11 @@ func TestMapError(t *testing.T) {
 	}{
 		{&StatusError{Code: 403}, 403, "FORBIDDEN"},
 		{&StatusError{Code: 404}, 404, "NOT_FOUND"},
-		{&StatusError{Code: 401}, 401, "UNAUTHORIZED"},
-		{&StatusError{Code: 429}, 500, "UNKNOWN"},
+		{&StatusError{Code: 401}, 502, "UPSTREAM_AUTH"},
+		{&StatusError{Code: 429}, 429, "RATE_LIMITED"},
+		{&StatusError{Code: 403, Reason: "userRateLimitExceeded"}, 429, "RATE_LIMITED"},
+		{&StatusError{Code: 416}, 416, "INVALID_RANGE"},
+		{&StatusError{Code: 503}, 503, "UPSTREAM_UNAVAILABLE"},
 	}
 	for _, tc := range cases {
 		status, code, msg := MapError(tc.err)

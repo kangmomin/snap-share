@@ -85,3 +85,15 @@ func newUUID() (string, error) {
 	b[8] = (b[8] & 0x3f) | 0x80
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]), nil
 }
+
+func extractResourceKey(input string) string {
+	u, err := url.Parse(strings.TrimSpace(input))
+	if err != nil {
+		return ""
+	}
+	key := u.Query().Get("resourcekey")
+	if len(key) > 256 || !fileIDRe.MatchString(key) {
+		return ""
+	}
+	return key
+}

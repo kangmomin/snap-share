@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"strings"
+	"time"
 
 	"snapshare/server/internal/drive"
 	"snapshare/server/internal/store"
@@ -19,11 +21,25 @@ type validationError struct {
 func (e *validationError) Error() string { return e.Message }
 
 // verifyDriveAccess 는 폴더 접근을 API key 로 시험한다 (lib/projects.ts).
-func (s *Server) verifyDriveAccess(ctx context.Context, folderID string) *validationError {
-	if s.Cfg.GoogleAPIKey == "" {
-		return &validationError{500, "서버에 GOOGLE_API_KEY 가 설정되지 않았습니다. 관리자에게 문의해주세요."}
+func (s *Server) verifyDriveAccess(ctx context.Context, folderID, resourceKey, userID, mode string) *validationError {
+	key := s.Cfg.GoogleAPIKey
+	if mode == "private" {
+		token, err := s.privateDriveAccess(ctx, userID)
+		if err != nil {
+			return &validationError{409, "비공개 Drive 연결을 먼저 완료해 주세요"}
+		}
+		ctx = drive.WithAccessToken(ctx, token)
+		key = ""
+	} else if key == "" {
+		return &validationError{500, "Drive 연결 설정을 확인해 주세요"}
 	}
-	_, err := drive.ListImages(ctx, s.Cfg.GoogleAPIKey, folderID, 1, "")
+	meta, err := drive.GetFileMeta(ctx, key, folderID, drive.ResourceKey(folderID, resourceKey))
+	if err == nil && (meta.MimeType != drive.FolderMime || meta.Trashed) {
+		return &validationError{400, "삭제되지 않은 Drive 폴더 링크를 입력해 주세요"}
+	}
+	if err == nil {
+		_, err = drive.ListImages(ctx, key, folderID, 1, "", drive.ResourceKey(folderID, resourceKey))
+	}
 	if err == nil {
 		return nil
 	}
@@ -62,11 +78,15 @@ func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
 		ShareMode *string `json:"shareMode"`
 		Purpose   *string `json:"purpose"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	if err := decodeJSON(r, &body, false); err != nil {
 		writeErrorMsg(w, http.StatusBadRequest, "BAD_REQUEST", "요청 본문이 올바르지 않습니다")
 		return
 	}
 
+	if body.Title != nil {
+		title := strings.TrimSpace(*body.Title)
+		body.Title = &title
+	}
 	// 첫 번째 검증 실패 메시지를 message 로 내려준다 (프론트는 message ?? error 를 표시)
 	var invalid string
 	switch {
@@ -76,7 +96,7 @@ func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
 		invalid = "제목은 120자 이하여야 합니다"
 	case body.FolderURL == nil || *body.FolderURL == "":
 		invalid = "폴더 URL 을 입력해 주세요"
-	case body.ShareMode != nil && *body.ShareMode != "public":
+	case body.ShareMode != nil && *body.ShareMode != "public" && *body.ShareMode != "private":
 		invalid = "지원하지 않는 공유 모드입니다"
 	case body.Purpose != nil && *body.Purpose != "download" && *body.Purpose != "select":
 		invalid = "지원하지 않는 용도입니다"
@@ -95,7 +115,11 @@ func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
 		writeErrorMsg(w, http.StatusBadRequest, "VALIDATION", "올바른 Google Drive 폴더 URL 을 입력해 주세요.")
 		return
 	}
-	if verr := s.verifyDriveAccess(r.Context(), folderID); verr != nil {
+	mode := "public"
+	if body.ShareMode != nil {
+		mode = *body.ShareMode
+	}
+	if verr := s.verifyDriveAccess(r.Context(), folderID, extractResourceKey(*body.FolderURL), userID, mode); verr != nil {
 		writeErrorMsg(w, verr.Status, "VALIDATION", verr.Message)
 		return
 	}
@@ -105,7 +129,7 @@ func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
 		internalError(w, "createProject.slug", err)
 		return
 	}
-	project, err := s.Store.CreateProject(r.Context(), userID, *body.Title, folderID, purpose, slug)
+	project, err := s.Store.CreateProjectMode(r.Context(), userID, *body.Title, folderID, purpose, slug, extractResourceKey(*body.FolderURL), mode)
 	if err != nil {
 		internalError(w, "createProject", err)
 		return
@@ -135,6 +159,9 @@ func (s *Server) getOwnedProject(w http.ResponseWriter, r *http.Request, userID 
 // requireOwnedProject 는 세션을 검증하고 path 의 projectId 로 소유 프로젝트를 조회한다.
 // 실패 시(미인증/404) 응답을 쓰고 nil 을 반환한다.
 func (s *Server) requireOwnedProject(w http.ResponseWriter, r *http.Request) *store.Project {
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	r = r.WithContext(ctx)
 	userID := s.requireSession(w, r)
 	if userID == "" {
 		return nil
@@ -143,7 +170,7 @@ func (s *Server) requireOwnedProject(w http.ResponseWriter, r *http.Request) *st
 }
 
 func (s *Server) handleGetProject(w http.ResponseWriter, r *http.Request) {
-	project := s.requireOwnedProject(w, r)
+	project := s.requireProjectRole(w, r, "viewer")
 	if project == nil {
 		return
 	}
@@ -151,27 +178,57 @@ func (s *Server) handleGetProject(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleUpdateProject(w http.ResponseWriter, r *http.Request) {
-	project := s.requireOwnedProject(w, r)
+	project := s.requireProjectRole(w, r, "editor")
 	if project == nil {
 		return
 	}
 
 	var body struct {
-		Title     *string `json:"title"`
-		ShareMode *string `json:"shareMode"`
-		Purpose   *string `json:"purpose"`
-		FolderURL *string `json:"folderUrl"`
+		Title             *string         `json:"title"`
+		ShareMode         *string         `json:"shareMode"`
+		Purpose           *string         `json:"purpose"`
+		FolderURL         *string         `json:"folderUrl"`
+		FolderPolicy      string          `json:"folderPolicy"`
+		SharingPaused     *bool           `json:"sharingPaused"`
+		Lifecycle         *string         `json:"lifecycle"`
+		SelectionDeadline json.RawMessage `json:"selectionDeadline"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	if err := decodeJSON(r, &body, false); err != nil {
 		writeErrorMsg(w, http.StatusBadRequest, "BAD_REQUEST", "요청 본문이 올바르지 않습니다")
 		return
 	}
 
+	if project.Role != "owner" && (body.FolderURL != nil || body.ShareMode != nil || body.Lifecycle != nil) {
+		writeError(w, 403, "OWNER_REQUIRED")
+		return
+	}
+	if body.Lifecycle != nil && *body.Lifecycle != "active" && *body.Lifecycle != "archived" && *body.Lifecycle != "trashed" {
+		writeError(w, 400, "BAD_REQUEST")
+		return
+	}
+	var deadline *time.Time
+	if body.SelectionDeadline != nil && string(body.SelectionDeadline) != "null" {
+		var value string
+		if json.Unmarshal(body.SelectionDeadline, &value) != nil {
+			writeError(w, 400, "BAD_REQUEST")
+			return
+		}
+		var valid bool
+		deadline, valid = parseExpiresAt(value)
+		if !valid {
+			writeError(w, 400, "BAD_REQUEST")
+			return
+		}
+	}
+	if body.Title != nil {
+		title := strings.TrimSpace(*body.Title)
+		body.Title = &title
+	}
 	var invalid string
 	switch {
 	case body.Title != nil && !charLenBetween(*body.Title, 1, 120):
 		invalid = "제목은 1~120자여야 합니다"
-	case body.ShareMode != nil && *body.ShareMode != "public":
+	case body.ShareMode != nil && *body.ShareMode != "public" && *body.ShareMode != "private":
 		invalid = "지원하지 않는 공유 모드입니다"
 	case body.Purpose != nil && *body.Purpose != "download" && *body.Purpose != "select":
 		invalid = "지원하지 않는 용도입니다"
@@ -184,9 +241,22 @@ func (s *Server) handleUpdateProject(w http.ResponseWriter, r *http.Request) {
 	}
 
 	input := store.UpdateProjectInput{
-		Title:     body.Title,
-		ShareMode: body.ShareMode,
-		Purpose:   body.Purpose,
+		Title:         body.Title,
+		ShareMode:     body.ShareMode,
+		Purpose:       body.Purpose,
+		SharingPaused: body.SharingPaused, Lifecycle: body.Lifecycle,
+		SelectionDeadlineSet: body.SelectionDeadline != nil, SelectionDeadline: deadline,
+		FolderPolicy: body.FolderPolicy,
+	}
+	mode := project.ShareMode
+	if body.ShareMode != nil {
+		mode = *body.ShareMode
+	}
+	if body.ShareMode != nil && body.FolderURL == nil {
+		if verr := s.verifyDriveAccess(r.Context(), project.FolderID, project.ResourceKey, project.UserID, mode); verr != nil {
+			writeErrorMsg(w, verr.Status, "VALIDATION", verr.Message)
+			return
+		}
 	}
 	if body.FolderURL != nil {
 		folderID := extractFolderID(*body.FolderURL)
@@ -194,22 +264,25 @@ func (s *Server) handleUpdateProject(w http.ResponseWriter, r *http.Request) {
 			writeErrorMsg(w, http.StatusBadRequest, "VALIDATION", "올바른 Google Drive 폴더 URL 을 입력해 주세요.")
 			return
 		}
-		if verr := s.verifyDriveAccess(r.Context(), folderID); verr != nil {
+		if verr := s.verifyDriveAccess(r.Context(), folderID, extractResourceKey(*body.FolderURL), project.UserID, mode); verr != nil {
 			writeErrorMsg(w, verr.Status, "VALIDATION", verr.Message)
 			return
 		}
 		input.FolderID = &folderID
+		key := extractResourceKey(*body.FolderURL)
+		input.ResourceKey = &key
 	}
 
 	updated, err := s.Store.UpdateProject(r.Context(), project.ID, project.UserID, input)
 	if err != nil {
-		internalError(w, "updateProject", err)
+		writeStoreError(w, "updateProject", err)
 		return
 	}
 	if updated == nil {
 		writeError(w, http.StatusNotFound, "Not Found")
 		return
 	}
+	updated.Role = project.Role
 	writeJSON(w, http.StatusOK, updated)
 }
 

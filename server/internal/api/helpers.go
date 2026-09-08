@@ -14,15 +14,33 @@ import (
 // 그 외 파싱/타입 오류는 error 반환 — 호출부가 400 을 낸다
 // (오류를 삼키면 사용자가 의도한 필드가 조용히 무시된다).
 func decodeOptionalJSON(r *http.Request, v any) error {
-	err := json.NewDecoder(r.Body).Decode(v)
-	if errors.Is(err, io.EOF) {
+	return decodeJSON(r, v, true)
+}
+
+// All API bodies are one JSON object; optional endpoints additionally accept an empty body.
+func decodeJSON(r *http.Request, v any, optional bool) error {
+	decoder := json.NewDecoder(r.Body)
+	var raw json.RawMessage
+	err := decoder.Decode(&raw)
+	if optional && errors.Is(err, io.EOF) {
 		return nil
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	if len(raw) == 0 || raw[0] != '{' {
+		return errors.New("expected JSON object")
+	}
+	var extra any
+	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
+		return errors.New("expected end of JSON body")
+	}
+	return json.Unmarshal(raw, v)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "private, no-store")
 	w.WriteHeader(status)
 	json.NewEncoder(w).Encode(v)
 }

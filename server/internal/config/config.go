@@ -3,7 +3,10 @@ package config
 import (
 	"bufio"
 	"fmt"
+	"net/url"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -105,7 +108,7 @@ func Load() (*Config, error) {
 
 	secure := strings.HasPrefix(base, "https://") || os.Getenv("NODE_ENV") == "production"
 
-	return &Config{
+	cfg := &Config{
 		Port:               port,
 		DatabaseURL:        dbURL,
 		GoogleClientID:     os.Getenv("GOOGLE_CLIENT_ID"),
@@ -115,5 +118,32 @@ func Load() (*Config, error) {
 		PublicBaseURL:      base,
 		StaticDir:          staticDir,
 		SecureCookies:      secure,
-	}, nil
+	}
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
+	return cfg, nil
+}
+
+func (c *Config) Validate() error {
+	for _, entry := range []struct{ name, value string }{{"GOOGLE_CLIENT_ID", c.GoogleClientID}, {"GOOGLE_CLIENT_SECRET", c.GoogleClientSecret}, {"GOOGLE_API_KEY", c.GoogleAPIKey}} {
+		if strings.TrimSpace(entry.value) == "" {
+			return fmt.Errorf("%s is not set", entry.name)
+		}
+	}
+	port, err := strconv.Atoi(c.Port)
+	if err != nil || port < 1 || port > 65535 {
+		return fmt.Errorf("PORT must be between 1 and 65535")
+	}
+	u, err := url.Parse(c.PublicBaseURL)
+	if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "" {
+		return fmt.Errorf("PUBLIC_BASE_URL must be an http(s) origin without credentials, path, query or fragment")
+	}
+	for _, file := range []string{"index.html", "s/__shell.html", "projects/__shell.html", "projects/__shell/selections.html"} {
+		info, err := os.Stat(filepath.Join(c.StaticDir, file))
+		if err != nil || info.IsDir() {
+			return fmt.Errorf("STATIC_DIR is missing %s; run npm run build", file)
+		}
+	}
+	return nil
 }

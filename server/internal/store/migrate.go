@@ -2,12 +2,15 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"io/fs"
+	"log"
 	"sort"
 	"strings"
+	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5"
 )
 
 // 마이그레이션 직렬화용 advisory lock 키 (임의 상수 — 다른 앱과 겹치지만 않으면 됨)
@@ -24,25 +27,33 @@ var baselineProbes = map[string]string{
 // 적용 이력은 snapshare_migrations 테이블에 기록된다. 여러 인스턴스가 동시에
 // 기동해도 advisory lock 으로 직렬화된다.
 func (s *Store) Migrate(ctx context.Context, fsys fs.FS) error {
-	conn, err := s.pool.Acquire(ctx)
+	// [Assumption] Startup migrations must finish within two minutes, including lock waits.
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
-	defer conn.Release()
-
-	// 동시 기동 인스턴스 간 직렬화 — 락 대기 후 적용 상태를 다시 읽으므로
-	// 승자가 적용한 마이그레이션을 패자가 중복 실행하지 않는다.
-	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock($1)`, migrationLockKey); err != nil {
+	defer tx.Rollback(context.Background())
+	if _, err := tx.Exec(ctx, `SET LOCAL statement_timeout = '120s'; SET LOCAL lock_timeout = '120s'`); err != nil {
+		return err
+	}
+	// Transaction-scoped locking also works through transaction-pooling proxies.
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, migrationLockKey); err != nil {
 		return fmt.Errorf("acquire migration lock: %w", err)
 	}
-	defer conn.Exec(ctx, `SELECT pg_advisory_unlock($1)`, migrationLockKey)
 
-	if _, err := conn.Exec(ctx,
+	if _, err := tx.Exec(ctx,
 		`CREATE TABLE IF NOT EXISTS snapshare_migrations (
 			filename text PRIMARY KEY,
-			applied_at timestamptz NOT NULL DEFAULT now()
+			applied_at timestamptz NOT NULL DEFAULT now(),
+ checksum text
 		)`); err != nil {
 		return fmt.Errorf("create migrations table: %w", err)
+	}
+
+	if _, err := tx.Exec(ctx, `ALTER TABLE snapshare_migrations ADD COLUMN IF NOT EXISTS checksum text`); err != nil {
+		return err
 	}
 
 	files, err := fs.Glob(fsys, "migrations/*.sql")
@@ -51,18 +62,19 @@ func (s *Store) Migrate(ctx context.Context, fsys fs.FS) error {
 	}
 	sort.Strings(files)
 
-	applied := map[string]bool{}
-	rows, err := conn.Query(ctx, `SELECT filename FROM snapshare_migrations`)
+	applied := map[string]*string{}
+	rows, err := tx.Query(ctx, `SELECT filename,checksum FROM snapshare_migrations`)
 	if err != nil {
 		return err
 	}
 	for rows.Next() {
 		var name string
-		if err := rows.Scan(&name); err != nil {
+		var checksum *string
+		if err := rows.Scan(&name, &checksum); err != nil {
 			rows.Close()
 			return err
 		}
-		applied[name] = true
+		applied[name] = checksum
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
@@ -70,56 +82,93 @@ func (s *Store) Migrate(ctx context.Context, fsys fs.FS) error {
 	}
 
 	for _, f := range files {
-		if applied[f] {
-			continue
-		}
-
-		// baseline: drizzle 로 이미 스키마가 존재하는 파일은 실행 없이 기록만
-		if probe, ok := baselineProbes[f]; ok {
-			var exists bool
-			if err := conn.QueryRow(ctx, probe).Scan(&exists); err != nil {
-				return err
-			}
-			if exists {
-				if _, err := conn.Exec(ctx,
-					`INSERT INTO snapshare_migrations (filename) VALUES ($1)`, f); err != nil {
-					return err
-				}
-				continue
-			}
-		}
-
 		sql, err := fs.ReadFile(fsys, f)
 		if err != nil {
 			return err
 		}
-		if err := applyMigration(ctx, conn, f, string(sql)); err != nil {
-			return fmt.Errorf("apply %s: %w", f, err)
+		checksum := fmt.Sprintf("%x", sha256.Sum256(sql))
+		if previous, exists := applied[f]; exists {
+			if previous != nil && *previous != checksum {
+				return fmt.Errorf("migration checksum mismatch: %s", f)
+			}
+			if previous == nil {
+				if _, err := tx.Exec(ctx, `UPDATE snapshare_migrations SET checksum=$2 WHERE filename=$1`, f, checksum); err != nil {
+					return err
+				}
+			}
+			continue
+		}
+		baseline := false
+		if probe, ok := baselineProbes[f]; ok {
+			if err := tx.QueryRow(ctx, probe).Scan(&baseline); err != nil {
+				return err
+			}
+			if baseline {
+				if err := verifyBaseline(ctx, tx, f); err != nil {
+					return err
+				}
+			}
+		}
+		if !baseline {
+			log.Printf("applying migration %s", f)
+			if err := applyMigration(ctx, tx, string(sql)); err != nil {
+				return fmt.Errorf("apply %s: %w", f, err)
+			}
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO snapshare_migrations(filename,checksum) VALUES($1,$2)`, f, checksum); err != nil {
+			return err
 		}
 	}
-	return nil
+	return tx.Commit(ctx)
 }
 
-func applyMigration(ctx context.Context, conn *pgxpool.Conn, filename, sql string) error {
-	tx, err := conn.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback(ctx)
-
-	// drizzle-kit 이 생성한 SQL 은 statement 를 마커로 구분한다
+func applyMigration(ctx context.Context, tx pgx.Tx, sql string) error {
 	for _, stmt := range strings.Split(sql, "--> statement-breakpoint") {
-		stmt = strings.TrimSpace(stmt)
-		if stmt == "" {
+		if stmt = strings.TrimSpace(stmt); stmt == "" {
 			continue
 		}
 		if _, err := tx.Exec(ctx, stmt); err != nil {
 			return err
 		}
 	}
-	if _, err := tx.Exec(ctx,
-		`INSERT INTO snapshare_migrations (filename) VALUES ($1)`, filename); err != nil {
+	return nil
+}
+
+// Reject incomplete legacy schemas instead of silently recording an entire migration as applied.
+func verifyBaseline(ctx context.Context, tx pgx.Tx, filename string) error {
+	columns := map[string][]string{
+		"user":        {"id", "name", "email", "image"},
+		"account":     {"userId", "provider", "providerAccountId", "access_token", "expires_at", "id_token", "scope", "token_type"},
+		"projects":    {"id", "user_id", "title", "folder_id", "share_mode", "slug", "created_at", "updated_at"},
+		"share_codes": {"id", "project_id", "code", "memo", "expires_at", "revoked_at", "created_at"},
+	}
+	constraints := []string{"projects_user_id_user_id_fk", "projects_slug_unique", "share_codes_project_id_projects_id_fk", "share_codes_code_unique"}
+	if strings.Contains(filename, "0001_") {
+		columns = map[string][]string{"projects": {"purpose"}, "selections": {"id", "project_id", "code_id", "drive_file_id", "file_name", "liked", "rating", "created_at", "updated_at"}}
+		constraints = []string{"selections_project_id_projects_id_fk", "selections_code_id_share_codes_id_fk", "selections_rating_range"}
+		var unique bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_index WHERE indexrelid=to_regclass('public.selections_project_code_file_uniq') AND indisunique)`).Scan(&unique); err != nil {
+			return err
+		}
+		if !unique {
+			return fmt.Errorf("incomplete baseline %s: missing unique selection index", filename)
+		}
+	}
+	for table, required := range columns {
+		var n int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name=$1 AND column_name=ANY($2)`, table, required).Scan(&n); err != nil {
+			return err
+		}
+		if n != len(required) {
+			return fmt.Errorf("incomplete baseline %s: %s columns", filename, table)
+		}
+	}
+	var n int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM pg_constraint WHERE connamespace='public'::regnamespace AND conname=ANY($1)`, constraints).Scan(&n); err != nil {
 		return err
 	}
-	return tx.Commit(ctx)
+	if n != len(constraints) {
+		return fmt.Errorf("incomplete baseline %s: missing constraints", filename)
+	}
+	return nil
 }

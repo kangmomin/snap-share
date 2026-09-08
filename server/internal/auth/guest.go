@@ -18,13 +18,13 @@ func GuestCookieName(projectID string) string {
 	return guestCookiePrefix + projectID
 }
 
-func IssueGuestToken(secret []byte, projectID, codeID string) (string, error) {
+func IssueGuestToken(secret []byte, projectID, codeID string, expiresAt ...*time.Time) (string, error) {
 	now := time.Now()
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
 		"projectId": projectID,
 		"codeId":    codeID,
 		"iat":       now.Unix(),
-		"exp":       now.Add(GuestTokenTTLSeconds * time.Second).Unix(),
+		"exp":       GuestExpiry(expiresAt...).Unix(),
 	})
 	return token.SignedString(secret)
 }
@@ -57,14 +57,27 @@ func GuestCodeID(r *http.Request, secret []byte, projectID string) (string, bool
 	return codeID, true
 }
 
-func SetGuestCookie(w http.ResponseWriter, projectID, token string, secure bool) {
+func SetGuestCookie(w http.ResponseWriter, projectID, token string, secure bool, expiresAt ...*time.Time) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     GuestCookieName(projectID),
 		Value:    token,
-		MaxAge:   GuestTokenTTLSeconds,
+		MaxAge:   max(1, int(time.Until(GuestExpiry(expiresAt...)).Seconds())),
+		Expires:  GuestExpiry(expiresAt...),
 		HttpOnly: true,
 		Secure:   secure,
 		SameSite: http.SameSiteLaxMode,
 		Path:     "/",
 	})
+}
+
+// GuestExpiry caps a guest session at the sharing code's expiration.
+func GuestExpiry(expiresAt ...*time.Time) time.Time {
+	expiry := time.Now().Add(GuestTokenTTLSeconds * time.Second)
+	if len(expiresAt) > 0 && expiresAt[0] != nil && expiresAt[0].Before(expiry) {
+		expiry = *expiresAt[0]
+	}
+	return expiry
+}
+func ClearGuestCookie(w http.ResponseWriter, projectID string, secure bool) {
+	http.SetCookie(w, &http.Cookie{Name: GuestCookieName(projectID), Value: "", MaxAge: -1, HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode, Path: "/"})
 }

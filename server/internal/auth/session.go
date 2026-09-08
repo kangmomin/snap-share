@@ -16,10 +16,11 @@ const sessionTTL = 30 * 24 * time.Hour
 
 // SessionUser 는 세션 JWT 에 담기는 소유자 정보다.
 type SessionUser struct {
-	ID      string
-	Name    string
-	Email   string
-	Picture string
+	ID        string
+	Name      string
+	Email     string
+	Picture   string
+	SessionID string
 	// IssuedAt 은 파싱된 토큰의 발급 시각 — 슬라이딩 갱신 판단용 (발급 시엔 무시됨)
 	IssuedAt time.Time
 }
@@ -31,6 +32,7 @@ func IssueSessionToken(secret []byte, u SessionUser) (string, error) {
 		"name":    u.Name,
 		"email":   u.Email,
 		"picture": u.Picture,
+		"jti":     u.SessionID,
 		"iat":     now.Unix(),
 		"exp":     now.Add(sessionTTL).Unix(),
 	})
@@ -55,11 +57,12 @@ func parseSessionToken(secret []byte, tokenString string) (*SessionUser, bool) {
 	name, _ := claims["name"].(string)
 	email, _ := claims["email"].(string)
 	picture, _ := claims["picture"].(string)
+	sessionID, _ := claims["jti"].(string)
 	var issuedAt time.Time
 	if iat, err := claims.GetIssuedAt(); err == nil && iat != nil {
 		issuedAt = iat.Time
 	}
-	return &SessionUser{ID: sub, Name: name, Email: email, Picture: picture, IssuedAt: issuedAt}, true
+	return &SessionUser{ID: sub, Name: name, Email: email, Picture: picture, SessionID: sessionID, IssuedAt: issuedAt}, true
 }
 
 // UserFromRequest 는 세션 쿠키를 검증해 소유자를 반환한다. 미인증이면 nil.

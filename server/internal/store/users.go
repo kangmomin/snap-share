@@ -42,15 +42,10 @@ func (s *Store) FindUserByEmail(ctx context.Context, email string) (*User, error
 }
 
 // GoogleAccountInput 은 OAuth 콜백에서 받은 계정 정보다.
-// 토큰류는 기존 스키마 컬럼 유지 차원에서 저장하지만 런타임에서 쓰이지 않는다
-// (Drive 접근은 GOOGLE_API_KEY 단일 경로).
+// 로그인 토큰은 보관하지 않는다. 비공개 Drive 토큰은 별도 암호화 저장소를 사용한다.
 type GoogleAccountInput struct {
 	ProviderAccountID string
-	AccessToken       *string
-	ExpiresAt         *int64
-	TokenType         *string
 	Scope             *string
-	IDToken           *string
 }
 
 // CreateUserWithGoogleAccount 는 user 행과 account 행을 트랜잭션으로 생성한다.
@@ -81,8 +76,7 @@ func (s *Store) CreateUserWithGoogleAccount(ctx context.Context, userID string, 
 	return u, nil
 }
 
-// LinkGoogleAccount 는 기존 user 에 google account 행을 연결한다
-// (동일 이메일로 재가입한 케이스 — provider 가 google 하나뿐이므로 이메일 연결이 안전하다).
+// LinkGoogleAccount 는 이미 검증된 Google subject 연결을 갱신한다.
 func (s *Store) LinkGoogleAccount(ctx context.Context, userID string, acc GoogleAccountInput) error {
 	return insertAccount(ctx, s.pool, userID, acc)
 }
@@ -94,13 +88,16 @@ type execer interface {
 
 func insertAccount(ctx context.Context, db execer, userID string, acc GoogleAccountInput) error {
 	_, err := db.Exec(ctx,
-		`INSERT INTO account ("userId", type, provider, "providerAccountId",
-		                      access_token, expires_at, token_type, scope, id_token)
-		 VALUES ($1, 'oidc', 'google', $2, $3, $4, $5, $6, $7)
+		`INSERT INTO account ("userId", type, provider, "providerAccountId", scope)
+		 VALUES ($1, 'oidc', 'google', $2, $3)
 		 ON CONFLICT (provider, "providerAccountId")
-		 DO UPDATE SET access_token = $3, expires_at = $4, id_token = $7`,
-		userID, acc.ProviderAccountID,
-		acc.AccessToken, acc.ExpiresAt, acc.TokenType, acc.Scope, acc.IDToken,
+		 DO UPDATE SET scope=$3, access_token=NULL, refresh_token=NULL, id_token=NULL, expires_at=NULL, token_type=NULL`,
+		userID, acc.ProviderAccountID, acc.Scope,
 	)
+	return err
+}
+
+func (s *Store) UpdateGoogleProfile(ctx context.Context, userID, name, email, image string, verified bool) error {
+	_, err := s.pool.Exec(ctx, `UPDATE "user" SET name=$2,email=NULLIF($3,''),image=$4,"emailVerified"=CASE WHEN $5 THEN now() ELSE NULL END WHERE id=$1`, userID, name, email, image, verified)
 	return err
 }

@@ -156,7 +156,7 @@ func (s *Server) serveFileRaw(w http.ResponseWriter, r *http.Request, project *s
 	w.WriteHeader(upstream.StatusCode)
 	controller := http.NewResponseController(w)
 	defer controller.SetWriteDeadline(time.Time{})
-	if n, err := io.Copy(idleWriter{w, controller}, upstream.Body); err != nil {
+	if n, err := io.Copy(downloadWriter{Writer: w, controller: controller, ctx: r.Context()}, upstream.Body); err != nil {
 		log.Printf("[%s] stream interrupted after %d bytes: %s", tag, n, drive.SafeError(err))
 		panic(http.ErrAbortHandler)
 	}
@@ -182,6 +182,11 @@ func (s *Server) handleProjectFileRaw(w http.ResponseWriter, r *http.Request) {
 	if project == nil {
 		return
 	}
+	r, finish, ok := s.trackDownloadStream(w, r, project.ID, store.DownloadActor{UserID: s.sessionUserID(w, r)})
+	if !ok {
+		return
+	}
+	defer finish()
 	s.serveFileRaw(w, r, project, fileID, "projects.files.raw")
 }
 
@@ -205,20 +210,23 @@ func (s *Server) handleSlugFileRaw(w http.ResponseWriter, r *http.Request) {
 	if project == nil {
 		return
 	}
+	actor := store.DownloadActor{UserID: project.UserID}
 	if s.sessionUserID(w, r) != project.UserID {
 		c, ok := s.activeGuest(w, r, project.ID)
 		if !ok {
 			return
 		}
-		allowed := project.Purpose == "download"
-		if c != nil && c.AllowDownload != nil {
-			allowed = *c.AllowDownload
-		}
-		if !allowed {
+		if !project.GuestPermissions(c).AllowDownload {
 			writeErrorMsg(w, 403, "DOWNLOAD_DISABLED", "이 코드에는 원본 다운로드 권한이 없습니다")
 			return
 		}
+		actor = store.DownloadActor{CodeID: c.ID}
 	}
+	r, finish, ok := s.trackDownloadStream(w, r, project.ID, actor)
+	if !ok {
+		return
+	}
+	defer finish()
 	s.serveFileRaw(w, r, project, fileID, "s.files.raw")
 }
 
@@ -292,19 +300,6 @@ func (s *Server) fileInFolder(r *http.Request, p *store.Project, key, id string,
 		}
 		seen[token] = true
 	}
-}
-
-// Refresh the downstream write deadline per chunk, permitting long transfers that keep progressing.
-type idleWriter struct {
-	writer     io.Writer
-	controller *http.ResponseController
-}
-
-func (w idleWriter) Write(p []byte) (int, error) {
-	if err := w.controller.SetWriteDeadline(time.Now().Add(30 * time.Second)); err != nil && !errors.Is(err, http.ErrNotSupported) {
-		return 0, err
-	}
-	return w.writer.Write(p)
 }
 
 func (s *Server) resolveFolderPath(r *http.Request, p *store.Project, key string) (*store.Project, []drive.Breadcrumb, error) {

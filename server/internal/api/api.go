@@ -102,6 +102,9 @@ func (s *Server) Register(mux *http.ServeMux) {
 	handle("GET /api/projects/{projectId}/files/{fileId}/preview", s.handleProjectFileRaw)
 	handle("GET /api/projects/{projectId}/files/{fileId}/thumbnail", s.handleProjectThumbnail)
 	handle("GET /api/projects/{projectId}/selections", s.handleProjectSelections)
+	handle("POST /api/projects/{projectId}/downloads", s.handleDownloadSession)
+	handle("PATCH /api/projects/{projectId}/downloads/{downloadId}", s.handleDownloadSession)
+	handle("DELETE /api/projects/{projectId}/downloads/{downloadId}", s.handleDownloadSession)
 
 	// 게스트 (slug)
 	handle("GET /api/s/{slug}", s.handleSlugMeta)
@@ -113,6 +116,9 @@ func (s *Server) Register(mux *http.ServeMux) {
 	handle("GET /api/s/{slug}/selections", s.handleGuestSelectionsGet)
 	handle("POST /api/s/{slug}/selections", s.handleGuestSelectionsPost)
 	handle("POST /api/s/{slug}/submit", s.handleSubmitSelections)
+	handle("POST /api/s/{slug}/downloads", s.handleDownloadSession)
+	handle("PATCH /api/s/{slug}/downloads/{downloadId}", s.handleDownloadSession)
+	handle("DELETE /api/s/{slug}/downloads/{downloadId}", s.handleDownloadSession)
 	handle("POST /api/projects/{projectId}/codes/{codeId}/reopen", s.handleReopenSelections)
 }
 

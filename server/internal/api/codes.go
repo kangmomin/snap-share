@@ -39,11 +39,12 @@ func (s *Server) handleIssueCode(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var body struct {
-		Memo          *string `json:"memo"`
-		ExpiresAt     *string `json:"expiresAt"`
-		AllowDownload *bool   `json:"allowDownload"`
-		MaxUses       *int    `json:"maxUses"`
-		MaxSelections *int    `json:"maxSelections"`
+		Memo           *string `json:"memo"`
+		ExpiresAt      *string `json:"expiresAt"`
+		AllowSelection *bool   `json:"allowSelection"`
+		AllowDownload  *bool   `json:"allowDownload"`
+		MaxUses        *int    `json:"maxUses"`
+		MaxSelections  *int    `json:"maxSelections"`
 	}
 	// 빈 body 는 허용하되, 잘못된 타입/형식은 400 — 삼키면 만료 없는 코드가 조용히 발급된다
 	if err := decodeOptionalJSON(r, &body); err != nil {
@@ -70,7 +71,7 @@ func (s *Server) handleIssueCode(w http.ResponseWriter, r *http.Request) {
 		internalError(w, "issueCode.code", err)
 		return
 	}
-	created, err := s.Store.IssueCodes(r.Context(), project.ID, []store.NewCode{{Code: code, Memo: body.Memo, ExpiresAt: expiresAt, AllowDownload: body.AllowDownload, MaxUses: body.MaxUses, MaxSelections: body.MaxSelections}})
+	created, err := s.Store.IssueCodes(r.Context(), project.ID, []store.NewCode{{Code: code, Memo: body.Memo, ExpiresAt: expiresAt, AllowDownload: body.AllowDownload, AllowSelection: body.AllowSelection, MaxUses: body.MaxUses, MaxSelections: body.MaxSelections}})
 	if err != nil {
 		internalError(w, "issueCode", err)
 		return
@@ -97,7 +98,21 @@ func (s *Server) handleUpdateCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	input := store.UpdateCodeInput{}
+	user := s.currentUser(w, r)
+	input := store.UpdateCodeInput{Actor: &store.PermissionActor{UserID: user.ID, SessionID: user.SessionID}}
+	if value, ok := raw["interruptDownloads"]; ok {
+		if json.Unmarshal(value, &input.InterruptDownloads) != nil {
+			writeError(w, 400, "BAD_REQUEST")
+			return
+		}
+	}
+	if value, ok := raw["allowSelection"]; ok {
+		input.AllowSelectionSet = true
+		if json.Unmarshal(value, &input.AllowSelection) != nil {
+			writeError(w, 400, "BAD_REQUEST")
+			return
+		}
+	}
 	if value, ok := raw["allowDownload"]; ok {
 		input.AllowDownloadSet = true
 		if json.Unmarshal(value, &input.AllowDownload) != nil {
@@ -167,11 +182,12 @@ func (s *Server) handleBatchCodes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Recipients    []string `json:"recipients"`
-		ExpiresAt     *string  `json:"expiresAt"`
-		AllowDownload *bool    `json:"allowDownload"`
-		MaxUses       *int     `json:"maxUses"`
-		MaxSelections *int     `json:"maxSelections"`
+		Recipients     []string `json:"recipients"`
+		ExpiresAt      *string  `json:"expiresAt"`
+		AllowSelection *bool    `json:"allowSelection"`
+		AllowDownload  *bool    `json:"allowDownload"`
+		MaxUses        *int     `json:"maxUses"`
+		MaxSelections  *int     `json:"maxSelections"`
 	}
 	if decodeJSON(r, &body, false) != nil || len(body.Recipients) < 1 || len(body.Recipients) > 50 || !validLimit(body.MaxUses) || !validLimit(body.MaxSelections) {
 		writeError(w, 400, "BAD_REQUEST")
@@ -198,7 +214,7 @@ func (s *Server) handleBatchCodes(w http.ResponseWriter, r *http.Request) {
 			internalError(w, "batchCode", err)
 			return
 		}
-		inputs = append(inputs, store.NewCode{Code: code, Memo: &name, ExpiresAt: expiry, AllowDownload: body.AllowDownload, MaxUses: body.MaxUses, MaxSelections: body.MaxSelections})
+		inputs = append(inputs, store.NewCode{Code: code, Memo: &name, ExpiresAt: expiry, AllowDownload: body.AllowDownload, AllowSelection: body.AllowSelection, MaxUses: body.MaxUses, MaxSelections: body.MaxSelections})
 	}
 	rows, err := s.Store.IssueCodes(r.Context(), p.ID, inputs)
 	if err != nil {

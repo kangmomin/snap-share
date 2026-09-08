@@ -13,12 +13,12 @@ import (
 // shareCodeCols: JOIN 쿼리용(테이블 한정), shareCodeReturnCols: 단일 테이블 RETURNING 용.
 // scanShareCode 의 스캔 순서와 반드시 일치해야 한다.
 const shareCodeCols = `share_codes.id::text, share_codes.project_id::text, share_codes.code,
-	share_codes.memo, share_codes.expires_at, share_codes.created_at, share_codes.revoked_at, share_codes.allow_download, share_codes.max_uses, share_codes.use_count, share_codes.max_selections, share_codes.submitted_at, share_codes.last_active_at`
+	share_codes.memo, share_codes.expires_at, share_codes.created_at, share_codes.revoked_at, share_codes.allow_download, share_codes.max_uses, share_codes.use_count, share_codes.max_selections, share_codes.submitted_at, share_codes.last_active_at, share_codes.allow_selection`
 
-const shareCodeReturnCols = `id::text, project_id::text, code, memo, expires_at, created_at, revoked_at, allow_download, max_uses, use_count, max_selections, submitted_at, last_active_at`
+const shareCodeReturnCols = `id::text, project_id::text, code, memo, expires_at, created_at, revoked_at, allow_download, max_uses, use_count, max_selections, submitted_at, last_active_at, allow_selection`
 
 func shareCodeDest(c *ShareCode) []any {
-	return []any{&c.ID, &c.ProjectID, &c.Code, &c.Memo, &c.ExpiresAt, &c.CreatedAt, &c.RevokedAt, &c.AllowDownload, &c.MaxUses, &c.UseCount, &c.MaxSelections, &c.SubmittedAt, &c.LastActiveAt}
+	return []any{&c.ID, &c.ProjectID, &c.Code, &c.Memo, &c.ExpiresAt, &c.CreatedAt, &c.RevokedAt, &c.AllowDownload, &c.MaxUses, &c.UseCount, &c.MaxSelections, &c.SubmittedAt, &c.LastActiveAt, &c.AllowSelection}
 }
 func scanShareCode(row pgx.Row) (*ShareCode, error) {
 	var c ShareCode
@@ -67,12 +67,13 @@ func (s *Store) ListCodes(ctx context.Context, projectID, ownerUserID string) ([
 }
 
 type NewCode struct {
-	Code          string
-	Memo          *string
-	ExpiresAt     *time.Time
-	AllowDownload *bool
-	MaxUses       *int
-	MaxSelections *int
+	Code           string
+	Memo           *string
+	ExpiresAt      *time.Time
+	AllowDownload  *bool
+	AllowSelection *bool
+	MaxUses        *int
+	MaxSelections  *int
 }
 
 func (s *Store) IssueCodes(ctx context.Context, projectID string, inputs []NewCode) ([]ShareCode, error) {
@@ -90,7 +91,7 @@ func (s *Store) IssueCodes(ctx context.Context, projectID string, inputs []NewCo
 	}
 	out := []ShareCode{}
 	for _, i := range inputs {
-		c, err := scanShareCode(tx.QueryRow(ctx, `INSERT INTO share_codes(project_id,code,memo,expires_at,allow_download,max_uses,max_selections) VALUES($1::uuid,$2,$3,$4,$5,$6,$7) RETURNING `+shareCodeReturnCols, projectID, i.Code, i.Memo, i.ExpiresAt, i.AllowDownload, i.MaxUses, i.MaxSelections))
+		c, err := scanShareCode(tx.QueryRow(ctx, `INSERT INTO share_codes(project_id,code,memo,expires_at,allow_download,max_uses,max_selections,allow_selection) VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8) RETURNING `+shareCodeReturnCols, projectID, i.Code, i.Memo, i.ExpiresAt, i.AllowDownload, i.MaxUses, i.MaxSelections, i.AllowSelection))
 		if err != nil {
 			return nil, err
 		}
@@ -111,26 +112,49 @@ func (s *Store) IssueCode(ctx context.Context, projectID, code string, memo *str
 
 // UpdateCodeInput: Set 플래그가 false 면 해당 컬럼은 건드리지 않는다 (3상태: 미변경/null/값).
 type UpdateCodeInput struct {
-	MemoSet          bool
-	Memo             *string
-	ExpiresAtSet     bool
-	ExpiresAt        *time.Time
-	AllowDownloadSet bool
-	AllowDownload    *bool
-	MaxUsesSet       bool
-	MaxUses          *int
-	MaxSelectionsSet bool
-	MaxSelections    *int
+	Actor                *PermissionActor
+	InterruptDownloads   bool
+	permissionTransition string
+	MemoSet              bool
+	Memo                 *string
+	ExpiresAtSet         bool
+	ExpiresAt            *time.Time
+	AllowSelectionSet    bool
+	AllowSelection       *bool
+	AllowDownloadSet     bool
+	AllowDownload        *bool
+	MaxUsesSet           bool
+	MaxUses              *int
+	MaxSelectionsSet     bool
+	MaxSelections        *int
 }
 
 func (s *Store) UpdateCode(ctx context.Context, codeID, projectID string, input UpdateCodeInput) (*ShareCode, error) {
+	updated, err := s.updateCode(ctx, codeID, projectID, input)
+	var active *ActiveDownloadsError
+	if !input.InterruptDownloads || !errors.As(err, &active) {
+		return updated, err
+	}
+	token, err := s.interruptDownloads(ctx, projectID, codeID, input.Actor)
+	if err != nil {
+		return nil, err
+	}
+	defer s.finishPermissionTransition(projectID, token)
+	input.permissionTransition = token
+	return s.updateCode(ctx, codeID, projectID, input)
+}
+
+func (s *Store) updateCode(ctx context.Context, codeID, projectID string, input UpdateCodeInput) (*ShareCode, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback(ctx)
-	_, c, err := lockWorkflow(ctx, tx, projectID, codeID)
+	p, c, err := lockWorkflow(ctx, tx, projectID, codeID)
 	if err != nil {
+		return nil, err
+	}
+	if err := checkPermissionActor(ctx, tx, p, input.Actor); err != nil {
 		return nil, err
 	}
 	sets := []string{}
@@ -143,6 +167,10 @@ func (s *Store) UpdateCode(ctx context.Context, codeID, projectID string, input 
 	if input.ExpiresAtSet {
 		args = append(args, input.ExpiresAt)
 		sets = append(sets, fmt.Sprintf("expires_at = $%d", len(args)))
+	}
+	if input.AllowSelectionSet {
+		args = append(args, input.AllowSelection)
+		sets = append(sets, fmt.Sprintf("allow_selection=$%d", len(args)))
 	}
 	if input.AllowDownloadSet {
 		args = append(args, input.AllowDownload)
@@ -164,6 +192,14 @@ func (s *Store) UpdateCode(ctx context.Context, codeID, projectID string, input 
 		}
 		args = append(args, input.MaxSelections)
 		sets = append(sets, fmt.Sprintf("max_selections=$%d", len(args)))
+	}
+	if (input.AllowSelectionSet && !sameOptionalPermission(input.AllowSelection, c.AllowSelection)) || (input.AllowDownloadSet && !sameOptionalPermission(input.AllowDownload, c.AllowDownload)) {
+		if err := checkPermissionTransition(ctx, tx, projectID, input.permissionTransition); err != nil {
+			return nil, err
+		}
+		if err := requireDownloadsStopped(ctx, tx, projectID, codeID); err != nil {
+			return nil, err
+		}
 	}
 	if len(sets) == 0 {
 		return c, nil

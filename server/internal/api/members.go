@@ -38,8 +38,35 @@ func (s *Server) requireProjectRole(w http.ResponseWriter, r *http.Request, mini
 	return p
 }
 func writeStoreError(w http.ResponseWriter, tag string, err error) {
+	var active *store.ActiveDownloadsError
+	if errors.As(err, &active) {
+		writeJSON(w, 409, map[string]any{"error": "DOWNLOADS_ACTIVE", "message": active.Error(), "activeDownloads": active.Count})
+		return
+	}
 	var p store.PolicyError
 	if errors.As(err, &p) {
+		messages := map[store.PolicyError]string{
+			"PERMISSIONS_CHANGING":          "권한 변경을 진행 중입니다. 잠시 후 다시 시도해 주세요.",
+			"DOWNLOAD_CANCELLED":            "권한 변경 또는 연결 종료로 다운로드가 중단되었습니다.",
+			"DOWNLOADS_STOPPING":            "다운로드 중단을 확인하지 못해 권한을 변경하지 않았습니다. 잠시 후 다시 시도해 주세요.",
+			"PERMISSION_TRANSITION_EXPIRED": "권한 변경 대기 시간이 지났습니다. 다시 시도해 주세요.",
+		}
+		if message, ok := messages[p]; ok {
+			writeErrorMsg(w, 409, string(p), message)
+			return
+		}
+		if p == "SESSION_REVOKED" {
+			writeError(w, 401, string(p))
+			return
+		}
+		if p == "DOWNLOAD_DISABLED" || p == "EDITOR_REQUIRED" {
+			writeError(w, 403, string(p))
+			return
+		}
+		if p == "PERMISSION_REQUIRED" {
+			writeError(w, 400, string(p))
+			return
+		}
 		writeError(w, 409, string(p))
 		return
 	}

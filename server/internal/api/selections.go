@@ -79,10 +79,6 @@ func (s *Server) resolveGuest(w http.ResponseWriter, r *http.Request) (project *
 		writeError(w, 403, "SHARING_PAUSED")
 		return nil, ""
 	}
-	if p.Purpose != "select" {
-		writeErrorMsg(w, http.StatusBadRequest, "NOT_SELECT_PROJECT", "셀렉용 프로젝트가 아닙니다.")
-		return nil, ""
-	}
 	if s.sessionUserID(w, r) == p.UserID {
 		writeErrorMsg(w, http.StatusForbidden, "OWNER_FORBIDDEN", "관리자는 평가할 수 없습니다. 게스트 코드로 접속하세요.")
 		return nil, ""
@@ -93,6 +89,10 @@ func (s *Server) resolveGuest(w http.ResponseWriter, r *http.Request) (project *
 	}
 	if code == nil {
 		writeError(w, http.StatusUnauthorized, "Unauthorized")
+		return nil, ""
+	}
+	if !p.GuestPermissions(code).AllowSelection {
+		writeErrorMsg(w, http.StatusForbidden, "SELECTION_DISABLED", "이 코드에는 셀렉 권한이 없습니다.")
 		return nil, ""
 	}
 	return p, code.ID

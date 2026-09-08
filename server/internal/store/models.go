@@ -12,6 +12,8 @@ type Project struct {
 	FolderID          string     `json:"folderId"`
 	ShareMode         string     `json:"shareMode"`
 	Purpose           string     `json:"purpose"`
+	AllowSelection    bool       `json:"allowSelection"`
+	AllowDownload     bool       `json:"allowDownload"`
 	Slug              string     `json:"slug"`
 	CreatedAt         time.Time  `json:"createdAt"`
 	UpdatedAt         time.Time  `json:"updatedAt"`
@@ -36,6 +38,7 @@ type ShareCode struct {
 	CreatedAt      time.Time  `json:"createdAt"`
 	RevokedAt      *time.Time `json:"revokedAt"`
 	AllowDownload  *bool      `json:"allowDownload"`
+	AllowSelection *bool      `json:"allowSelection"`
 	MaxUses        *int       `json:"maxUses"`
 	UseCount       int        `json:"useCount"`
 	MaxSelections  *int       `json:"maxSelections"`

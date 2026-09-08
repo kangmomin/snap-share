@@ -73,10 +73,12 @@ func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var body struct {
-		Title     *string `json:"title"`
-		FolderURL *string `json:"folderUrl"`
-		ShareMode *string `json:"shareMode"`
-		Purpose   *string `json:"purpose"`
+		Title          *string `json:"title"`
+		FolderURL      *string `json:"folderUrl"`
+		ShareMode      *string `json:"shareMode"`
+		Purpose        *string `json:"purpose"`
+		AllowSelection *bool   `json:"allowSelection"`
+		AllowDownload  *bool   `json:"allowDownload"`
 	}
 	if err := decodeJSON(r, &body, false); err != nil {
 		writeErrorMsg(w, http.StatusBadRequest, "BAD_REQUEST", "요청 본문이 올바르지 않습니다")
@@ -105,9 +107,10 @@ func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
 		writeErrorMsg(w, http.StatusBadRequest, "BAD_REQUEST", invalid)
 		return
 	}
-	purpose := "download"
-	if body.Purpose != nil {
-		purpose = *body.Purpose
+	permissions, valid := requestedPermissions(body.Purpose, body.AllowSelection, body.AllowDownload, store.Permissions{AllowDownload: true})
+	if !valid {
+		writeErrorMsg(w, 400, "PERMISSION_REQUIRED", "셀렉 또는 다운로드 권한을 하나 이상 허용해 주세요")
+		return
 	}
 
 	folderID := extractFolderID(*body.FolderURL)
@@ -129,7 +132,7 @@ func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
 		internalError(w, "createProject.slug", err)
 		return
 	}
-	project, err := s.Store.CreateProjectMode(r.Context(), userID, *body.Title, folderID, purpose, slug, extractResourceKey(*body.FolderURL), mode)
+	project, err := s.Store.CreateProjectMode(r.Context(), userID, *body.Title, folderID, permissions.LegacyPurpose(), slug, extractResourceKey(*body.FolderURL), mode, permissions)
 	if err != nil {
 		internalError(w, "createProject", err)
 		return
@@ -184,14 +187,17 @@ func (s *Server) handleUpdateProject(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var body struct {
-		Title             *string         `json:"title"`
-		ShareMode         *string         `json:"shareMode"`
-		Purpose           *string         `json:"purpose"`
-		FolderURL         *string         `json:"folderUrl"`
-		FolderPolicy      string          `json:"folderPolicy"`
-		SharingPaused     *bool           `json:"sharingPaused"`
-		Lifecycle         *string         `json:"lifecycle"`
-		SelectionDeadline json.RawMessage `json:"selectionDeadline"`
+		Title              *string         `json:"title"`
+		ShareMode          *string         `json:"shareMode"`
+		Purpose            *string         `json:"purpose"`
+		AllowSelection     *bool           `json:"allowSelection"`
+		AllowDownload      *bool           `json:"allowDownload"`
+		FolderURL          *string         `json:"folderUrl"`
+		FolderPolicy       string          `json:"folderPolicy"`
+		SharingPaused      *bool           `json:"sharingPaused"`
+		Lifecycle          *string         `json:"lifecycle"`
+		SelectionDeadline  json.RawMessage `json:"selectionDeadline"`
+		InterruptDownloads bool            `json:"interruptDownloads"`
 	}
 	if err := decodeJSON(r, &body, false); err != nil {
 		writeErrorMsg(w, http.StatusBadRequest, "BAD_REQUEST", "요청 본문이 올바르지 않습니다")
@@ -240,11 +246,18 @@ func (s *Server) handleUpdateProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if _, valid := requestedPermissions(body.Purpose, body.AllowSelection, body.AllowDownload, project.Permissions()); !valid {
+		writeErrorMsg(w, 400, "PERMISSION_REQUIRED", "셀렉 또는 다운로드 권한을 하나 이상 허용해 주세요")
+		return
+	}
 	input := store.UpdateProjectInput{
-		Title:         body.Title,
-		ShareMode:     body.ShareMode,
-		Purpose:       body.Purpose,
-		SharingPaused: body.SharingPaused, Lifecycle: body.Lifecycle,
+		Actor:          &store.PermissionActor{UserID: s.currentUser(w, r).ID, SessionID: s.currentUser(w, r).SessionID},
+		Title:          body.Title,
+		ShareMode:      body.ShareMode,
+		Purpose:        body.Purpose,
+		AllowSelection: body.AllowSelection, AllowDownload: body.AllowDownload,
+		InterruptDownloads: body.InterruptDownloads,
+		SharingPaused:      body.SharingPaused, Lifecycle: body.Lifecycle,
 		SelectionDeadlineSet: body.SelectionDeadline != nil, SelectionDeadline: deadline,
 		FolderPolicy: body.FolderPolicy,
 	}

@@ -139,7 +139,7 @@ func (s *Server) handleDuplicateProject(w http.ResponseWriter, r *http.Request) 
 	if len(title) > 115 {
 		title = title[:115]
 	}
-	copy, err := s.Store.CreateProjectMode(r.Context(), p.UserID, string(title)+" (복제)", p.FolderID, p.Purpose, slug, p.ResourceKey, p.ShareMode)
+	copy, err := s.Store.CreateProjectMode(r.Context(), p.UserID, string(title)+" (복제)", p.FolderID, p.Purpose, slug, p.ResourceKey, p.ShareMode, p.Permissions())
 	if err != nil {
 		internalError(w, "duplicate", err)
 		return

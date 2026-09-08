@@ -83,6 +83,8 @@ func (s *Server) handleSlugMeta(w http.ResponseWriter, r *http.Request) {
 		"id":                project.ID,
 		"title":             project.Title,
 		"purpose":           project.Purpose,
+		"allowSelection":    project.AllowSelection,
+		"allowDownload":     project.AllowDownload,
 		"hasAccess":         hasAccess,
 		"isOwner":           isOwner,
 		"codeId":            codeID,
@@ -132,11 +134,8 @@ func guestPolicy(p *store.Project, c *store.ShareCode) map[string]any {
 	if c == nil {
 		return nil
 	}
-	download := p.Purpose == "download"
-	if c.AllowDownload != nil {
-		download = *c.AllowDownload
-	}
-	return map[string]any{"label": c.Memo, "allowDownload": download, "maxSelections": c.MaxSelections, "submittedAt": c.SubmittedAt, "lastActiveAt": c.LastActiveAt}
+	permissions := p.GuestPermissions(c)
+	return map[string]any{"label": c.Memo, "allowSelection": permissions.AllowSelection, "allowDownload": permissions.AllowDownload, "maxSelections": c.MaxSelections, "submittedAt": c.SubmittedAt, "lastActiveAt": c.LastActiveAt}
 }
 
 // ok=false means a DB error was already reported; it must not clear a valid cookie.

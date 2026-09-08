@@ -25,7 +25,7 @@ func lockWorkflow(ctx context.Context, tx pgx.Tx, projectID, codeID string) (*Pr
 	return p, c, nil
 }
 func editableSelection(p *Project, c *ShareCode, version int) error {
-	if !p.GuestOpen() || p.Purpose != "select" {
+	if !p.GuestOpen() || !p.GuestPermissions(c).AllowSelection {
 		return PolicyError("SELECTIONS_LOCKED")
 	}
 	if p.FolderVersion != version {

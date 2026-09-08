@@ -10,10 +10,10 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const projectCols = `id::text, user_id, title, folder_id, share_mode, purpose, slug, created_at, updated_at, resource_key, sharing_paused, lifecycle, selection_deadline, folder_version`
+const projectCols = `id::text, user_id, title, folder_id, share_mode, purpose, slug, created_at, updated_at, resource_key, sharing_paused, lifecycle, selection_deadline, folder_version, allow_selection, allow_download`
 
 func projectDest(p *Project) []any {
-	return []any{&p.ID, &p.UserID, &p.Title, &p.FolderID, &p.ShareMode, &p.Purpose, &p.Slug, &p.CreatedAt, &p.UpdatedAt, &p.ResourceKey, &p.SharingPaused, &p.Lifecycle, &p.SelectionDeadline, &p.FolderVersion}
+	return []any{&p.ID, &p.UserID, &p.Title, &p.FolderID, &p.ShareMode, &p.Purpose, &p.Slug, &p.CreatedAt, &p.UpdatedAt, &p.ResourceKey, &p.SharingPaused, &p.Lifecycle, &p.SelectionDeadline, &p.FolderVersion, &p.AllowSelection, &p.AllowDownload}
 }
 func scanProject(row pgx.Row) (*Project, error) {
 	var p Project
@@ -99,15 +99,27 @@ func (s *Store) CreateProject(ctx context.Context, userID, title, folderID, purp
 	}
 	return s.CreateProjectMode(ctx, userID, title, folderID, purpose, slug, key, "public")
 }
-func (s *Store) CreateProjectMode(ctx context.Context, userID, title, folderID, purpose, slug, resourceKey, mode string) (*Project, error) {
-	return scanProject(s.pool.QueryRow(ctx, `INSERT INTO projects(user_id,title,folder_id,share_mode,purpose,slug,resource_key) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING `+projectCols, userID, title, folderID, mode, purpose, slug, resourceKey))
+func (s *Store) CreateProjectMode(ctx context.Context, userID, title, folderID, purpose, slug, resourceKey, mode string, permissions ...Permissions) (*Project, error) {
+	p := Permissions{AllowSelection: purpose == "select", AllowDownload: purpose != "select"}
+	if len(permissions) > 0 {
+		p = permissions[0]
+	}
+	if !p.AllowSelection && !p.AllowDownload {
+		return nil, PolicyError("PERMISSION_REQUIRED")
+	}
+	return scanProject(s.pool.QueryRow(ctx, `INSERT INTO projects(user_id,title,folder_id,share_mode,purpose,slug,resource_key,allow_selection,allow_download) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING `+projectCols, userID, title, folderID, mode, p.LegacyPurpose(), slug, resourceKey, p.AllowSelection, p.AllowDownload))
 }
 
 // UpdateProjectInput 의 nil 필드는 변경하지 않는다. updated_at 은 항상 갱신된다.
 type UpdateProjectInput struct {
+	Actor                *PermissionActor
 	Title                *string
 	ShareMode            *string
 	Purpose              *string
+	AllowSelection       *bool
+	AllowDownload        *bool
+	InterruptDownloads   bool
+	permissionTransition string
 	FolderID             *string
 	ResourceKey          *string
 	SharingPaused        *bool
@@ -118,6 +130,21 @@ type UpdateProjectInput struct {
 }
 
 func (s *Store) UpdateProject(ctx context.Context, projectID, ownerUserID string, input UpdateProjectInput) (*Project, error) {
+	updated, err := s.updateProject(ctx, projectID, ownerUserID, input)
+	var active *ActiveDownloadsError
+	if !input.InterruptDownloads || !errors.As(err, &active) {
+		return updated, err
+	}
+	token, err := s.interruptDownloads(ctx, projectID, "", input.Actor)
+	if err != nil {
+		return nil, err
+	}
+	defer s.finishPermissionTransition(projectID, token)
+	input.permissionTransition = token
+	return s.updateProject(ctx, projectID, ownerUserID, input)
+}
+
+func (s *Store) updateProject(ctx context.Context, projectID, ownerUserID string, input UpdateProjectInput) (*Project, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -126,6 +153,12 @@ func (s *Store) UpdateProject(ctx context.Context, projectID, ownerUserID string
 	current, err := scanProject(tx.QueryRow(ctx, `SELECT `+projectCols+` FROM projects WHERE id=$1::uuid AND user_id=$2 FOR UPDATE`, projectID, ownerUserID))
 	if err != nil || current == nil {
 		return current, err
+	}
+	if err := checkPermissionActor(ctx, tx, current, input.Actor); err != nil {
+		return nil, err
+	}
+	if input.FolderID != nil && *input.FolderID != current.FolderID && input.FolderPolicy != "keep" && input.FolderPolicy != "reset" {
+		return nil, PolicyError("FOLDER_POLICY_REQUIRED")
 	}
 	sets := []string{"updated_at = now()"}
 	args := []any{projectID, ownerUserID}
@@ -149,8 +182,31 @@ func (s *Store) UpdateProject(ctx context.Context, projectID, ownerUserID string
 	if input.ShareMode != nil {
 		add("share_mode", *input.ShareMode)
 	}
-	if input.Purpose != nil {
-		add("purpose", *input.Purpose)
+	if input.Purpose != nil || input.AllowSelection != nil || input.AllowDownload != nil {
+		permissions := current.Permissions()
+		if input.Purpose != nil {
+			permissions = Permissions{AllowSelection: *input.Purpose == "select", AllowDownload: *input.Purpose == "download"}
+		}
+		if input.AllowSelection != nil {
+			permissions.AllowSelection = *input.AllowSelection
+		}
+		if input.AllowDownload != nil {
+			permissions.AllowDownload = *input.AllowDownload
+		}
+		if !permissions.AllowSelection && !permissions.AllowDownload {
+			return nil, PolicyError("PERMISSION_REQUIRED")
+		}
+		if permissions != current.Permissions() {
+			if err := checkPermissionTransition(ctx, tx, projectID, input.permissionTransition); err != nil {
+				return nil, err
+			}
+			if err := requireDownloadsStopped(ctx, tx, projectID, ""); err != nil {
+				return nil, err
+			}
+		}
+		add("allow_selection", permissions.AllowSelection)
+		add("allow_download", permissions.AllowDownload)
+		add("purpose", permissions.LegacyPurpose())
 	}
 	if input.ResourceKey != nil {
 		add("resource_key", *input.ResourceKey)
@@ -158,10 +214,6 @@ func (s *Store) UpdateProject(ctx context.Context, projectID, ownerUserID string
 	if input.FolderID != nil {
 		add("folder_id", *input.FolderID)
 		if *input.FolderID != current.FolderID {
-			if input.FolderPolicy != "keep" && input.FolderPolicy != "reset" {
-				return nil, PolicyError("FOLDER_POLICY_REQUIRED")
-			}
-
 			if input.FolderPolicy == "reset" {
 				if _, err := tx.Exec(ctx, `UPDATE share_codes SET revoked_at=COALESCE(revoked_at,now()) WHERE project_id=$1::uuid`, projectID); err != nil {
 					return nil, err

@@ -26,6 +26,22 @@ type Project struct {
 	CodeCount         int        `json:"codeCount"`
 	SubmittedCount    int        `json:"submittedCount"`
 	SelectionCount    int        `json:"selectionCount"`
+	// 프로젝트 폴더 자체가 첫 버전이며, 추가 버전은 ProjectVersion 으로 관리한다.
+	PrimaryVersionName string `json:"primaryVersionName"`
+}
+
+type ProjectVersion struct {
+	ID            string    `json:"id"`
+	ProjectID     string    `json:"projectId"`
+	Name          string    `json:"name"`
+	Source        string    `json:"source"`
+	FolderID      string    `json:"folderId"`
+	ResourceKey   string    `json:"resourceKey"`
+	Published     bool      `json:"published"`
+	AllowDownload bool      `json:"allowDownload"`
+	Position      int       `json:"position"`
+	CreatedAt     time.Time `json:"createdAt"`
+	UpdatedAt     time.Time `json:"updatedAt"`
 }
 
 type ShareCode struct {

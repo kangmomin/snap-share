@@ -48,6 +48,8 @@ export interface GalleryViewProps {
   codeId?: string;
   canDownload?: boolean;
   onAuthError?: () => void;
+  /** 추가 버전(n차 보정 등) ID — 없으면 프로젝트 기본 폴더 */
+  version?: string;
 }
 export interface GuestSelection {
   liked: boolean;
@@ -67,11 +69,13 @@ class DriveApiError extends ApiError {}
 async function fetchImages(
   endpoint: string,
   path: string,
+  version: string | undefined,
   pageToken?: string,
   signal?: AbortSignal,
 ): Promise<ListImagesResult> {
   const params = new URLSearchParams();
   if (path) params.set("path", path);
+  if (version) params.set("version", version);
   if (pageToken) params.set("pageToken", pageToken);
   try {
     return await apiFetch<ListImagesResult>(
@@ -95,6 +99,7 @@ export function GalleryView({
   codeId,
   canDownload,
   onAuthError,
+  version,
 }: GalleryViewProps) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -307,9 +312,9 @@ export function GalleryView({
   );
 
   const filesQuery = useInfiniteQuery({
-    queryKey: [...queryKey, folderPath],
+    queryKey: [...queryKey, version ?? "", folderPath],
     queryFn: ({ pageParam, signal }) =>
-      fetchImages(listEndpoint, folderPath, pageParam, signal),
+      fetchImages(listEndpoint, folderPath, version, pageParam, signal),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextPageToken ?? undefined,
     retry: (count, err) =>

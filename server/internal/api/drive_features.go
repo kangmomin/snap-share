@@ -144,5 +144,10 @@ func (s *Server) handleDuplicateProject(w http.ResponseWriter, r *http.Request) 
 		internalError(w, "duplicate", err)
 		return
 	}
+	if err := s.Store.CopyVersions(r.Context(), p.ID, copy.ID); err != nil {
+		internalError(w, "duplicate.versions", err)
+		return
+	}
+	copy.PrimaryVersionName = p.PrimaryVersionName
 	writeJSON(w, 201, copy)
 }

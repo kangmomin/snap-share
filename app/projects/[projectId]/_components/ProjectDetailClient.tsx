@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ArrowRight, Heart, Images } from "lucide-react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api/client";
 import { useProjectGate } from "@/lib/api/use-project-gate";
@@ -13,6 +14,12 @@ import { ProjectEditSection } from "./ProjectEditSection";
 import { ShareCodesSection, type ShareCode } from "./ShareCodesSection";
 import { GalleryView } from "@/components/gallery/GalleryView";
 import { ProjectMembers } from "./ProjectMembers";
+import {
+  ProjectVersionsSection,
+  versionsQueryKey,
+  type VersionsResponse,
+} from "./ProjectVersionsSection";
+import { VersionTabs } from "@/components/VersionTabs";
 
 export function ProjectDetailClient() {
   const {
@@ -33,6 +40,16 @@ export function ProjectDetailClient() {
     enabled:
       enabled && !!projectQuery.data && projectQuery.data.role !== "viewer",
   });
+
+  const versionsQuery = useQuery<VersionsResponse>({
+    queryKey: versionsQueryKey(projectId),
+    queryFn: ({ signal }) =>
+      apiFetch<VersionsResponse>(`/api/projects/${projectId}/versions`, {
+        signal,
+      }),
+    enabled: enabled && !!projectQuery.data,
+  });
+  const [previewVersion, setPreviewVersion] = useState("");
 
   if (authError) {
     return <ErrorScreen message="세션을 확인하지 못했습니다" onRetry={retry} />;
@@ -66,6 +83,14 @@ export function ProjectDetailClient() {
   }
 
   const project = projectQuery.data;
+  const versions = versionsQuery.data ?? {
+    primaryName: project.primaryVersionName ?? "셀렉",
+    versions: [],
+  };
+  // 삭제된 버전을 보고 있었다면 기본 버전으로 돌아간다.
+  const activeVersion = versions.versions.some((v) => v.id === previewVersion)
+    ? previewVersion
+    : "";
 
   return (
     <div className="min-h-screen bg-background">
@@ -95,6 +120,13 @@ export function ProjectDetailClient() {
           ) : (
             <ShareCodesSection project={project} codes={codesQuery.data} />
           ))}
+
+        {project.role !== "viewer" && versionsQuery.data && (
+          <ProjectVersionsSection
+            projectId={project.id}
+            versions={versionsQuery.data}
+          />
+        )}
 
         {(!project.role || project.role === "owner") && (
           <ProjectMembers projectId={project.id} />
@@ -126,13 +158,29 @@ export function ProjectDetailClient() {
 
         {/* 4. 갤러리 미리보기 */}
         <section className="card overflow-hidden">
-          <div className="flex items-center gap-2 border-b border-zinc-100 px-5 py-4 dark:border-zinc-800">
-            <Images className="size-4 text-zinc-400" />
-            <h2 className="section-title">갤러리 미리보기</h2>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-zinc-100 px-5 py-3 dark:border-zinc-800">
+            <div className="flex min-h-11 items-center gap-2">
+              <Images className="size-4 text-zinc-400" />
+              <h2 className="section-title">갤러리 미리보기</h2>
+            </div>
+            <VersionTabs
+              className="-mx-1 px-1 sm:ml-auto"
+              value={activeVersion}
+              onChange={setPreviewVersion}
+              tabs={[
+                { id: "", name: versions.primaryName },
+                ...versions.versions.map((v) => ({
+                  id: v.id,
+                  name: v.name,
+                  hint: v.published ? undefined : "비공개",
+                })),
+              ]}
+            />
           </div>
           <div className="flex h-[min(760px,calc(100dvh-8rem))] min-h-[480px] flex-col">
             <GalleryView
-              key={`${project.id}:${project.folderId}:${project.resourceKey ?? ""}:${project.folderVersion ?? 1}`}
+              key={`${project.id}:${project.folderId}:${project.resourceKey ?? ""}:${project.folderVersion ?? 1}:${activeVersion}`}
+              version={activeVersion || undefined}
               listEndpoint={`/api/projects/${projectId}/files`}
               rawEndpointBase={`/api/projects/${projectId}/files`}
               queryKey={[

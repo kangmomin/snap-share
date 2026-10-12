@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { KeyRound, PauseCircle } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -12,7 +13,12 @@ import { LoadingScreen } from "@/components/LoadingScreen";
 import { NotFoundScreen } from "@/components/NotFoundScreen";
 import { CodeEntryForm } from "./CodeEntryForm";
 import { LoginRecommendModal } from "./LoginRecommendModal";
-import { projectPermissions, type GuestPolicy } from "@/types/api";
+import {
+  projectPermissions,
+  type GuestPolicy,
+  type GuestVersion,
+} from "@/types/api";
+import { VersionTabs } from "@/components/VersionTabs";
 
 interface SlugMeta {
   id: string;
@@ -27,6 +33,8 @@ interface SlugMeta {
   folderVersion?: number;
   sharingPaused?: boolean;
   guest?: GuestPolicy;
+  primaryVersionName?: string;
+  versions?: GuestVersion[];
 }
 
 export function SlugClient() {
@@ -48,6 +56,8 @@ export function SlugClient() {
       !(err instanceof ApiError && [400, 401, 403, 404].includes(err.status)) &&
       failureCount < 1,
   });
+
+  const [selectedVersion, setSelectedVersion] = useState("");
 
   const isNotFound =
     metaQuery.error instanceof ApiError && metaQuery.error.status === 404;
@@ -76,6 +86,12 @@ export function SlugClient() {
   }
 
   const meta = metaQuery.data;
+  const versions = meta.versions ?? [];
+  // 공개가 해제된 버전을 보고 있었다면 기본 버전으로 돌아간다.
+  const version = versions.find((v) => v.id === selectedVersion);
+  const guestDownload = meta.isOwner
+    ? true
+    : (meta.guest?.allowDownload ?? projectPermissions(meta).allowDownload);
 
   return (
     <main className="flex min-h-dvh flex-col bg-background">
@@ -93,6 +109,22 @@ export function SlugClient() {
             {meta.title}
           </h1>
         </div>
+        {meta.hasAccess && !urlCode && versions.length > 0 && (
+          <div className="mx-auto max-w-6xl px-4 pb-2.5 sm:px-6">
+            <VersionTabs
+              value={version?.id ?? ""}
+              onChange={setSelectedVersion}
+              tabs={[
+                { id: "", name: meta.primaryVersionName ?? "셀렉" },
+                ...versions.map((v) => ({
+                  id: v.id,
+                  name: v.name,
+                  hint: v.published ? undefined : "비공개",
+                })),
+              ]}
+            />
+          </div>
+        )}
       </header>
 
       {meta.sharingPaused && !meta.isOwner ? (
@@ -111,7 +143,8 @@ export function SlugClient() {
           {/* 갤러리 */}
           <div className="flex flex-1 flex-col">
             <GalleryView
-              key={`${meta.id}:${meta.folderId}:${meta.codeId}:${meta.isOwner}:${meta.folderVersion ?? 1}`}
+              key={`${meta.id}:${meta.folderId}:${meta.codeId}:${meta.isOwner}:${meta.folderVersion ?? 1}:${version?.id ?? ""}`}
+              version={version?.id}
               codeId={meta.codeId}
               listEndpoint={`/api/s/${slug}/files`}
               rawEndpointBase={`/api/s/${slug}/files`}
@@ -123,16 +156,15 @@ export function SlugClient() {
                 meta.isOwner,
                 meta.folderVersion,
               ]}
+              // 평가·최종 제출은 기본 버전에서만 진행한다.
               canSelect={
-                meta.guest?.allowSelection ??
-                projectPermissions(meta).allowSelection
+                !version &&
+                (meta.guest?.allowSelection ??
+                  projectPermissions(meta).allowSelection)
               }
               isOwner={meta.isOwner}
               canDownload={
-                meta.isOwner
-                  ? true
-                  : (meta.guest?.allowDownload ??
-                    projectPermissions(meta).allowDownload)
+                version ? meta.isOwner || version.allowDownload : guestDownload
               }
               selectionsEndpoint={`/api/s/${slug}/selections`}
               onAuthError={() => {

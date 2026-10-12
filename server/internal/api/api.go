@@ -120,6 +120,12 @@ func (s *Server) Register(mux *http.ServeMux) {
 	handle("PATCH /api/s/{slug}/downloads/{downloadId}", s.handleDownloadSession)
 	handle("DELETE /api/s/{slug}/downloads/{downloadId}", s.handleDownloadSession)
 	handle("POST /api/projects/{projectId}/codes/{codeId}/reopen", s.handleReopenSelections)
+
+	// 버전 (셀렉 / n차 보정)
+	handle("GET /api/projects/{projectId}/versions", s.handleListVersions)
+	handle("POST /api/projects/{projectId}/versions", s.handleCreateVersion)
+	handle("PATCH /api/projects/{projectId}/versions/{versionId}", s.handleUpdateVersion)
+	handle("DELETE /api/projects/{projectId}/versions/{versionId}", s.handleDeleteVersion)
 }
 
 // 발급 후 이만큼 지난 세션은 요청 처리 시 새 쿠키로 갱신한다

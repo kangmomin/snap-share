@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { ArrowRight, Heart, Images } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api/client";
 import { useProjectGate } from "@/lib/api/use-project-gate";
+import { AppHeader } from "@/components/AppHeader";
 import { ErrorScreen } from "@/components/ErrorScreen";
 import { LoadingScreen } from "@/components/LoadingScreen";
 import { NotFoundScreen } from "@/components/NotFoundScreen";
@@ -66,23 +68,14 @@ export function ProjectDetailClient() {
   const project = projectQuery.data;
 
   return (
-    <main className="min-h-screen bg-zinc-50 dark:bg-zinc-950">
-      {/* 헤더 */}
-      <header className="border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
-          <Link
-            href="/dashboard"
-            className="text-sm text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200"
-          >
-            ← 대시보드
-          </Link>
-          <h1 className="font-semibold text-zinc-900 dark:text-zinc-50 truncate max-w-xs">
-            {project.title}
-          </h1>
-        </div>
-      </header>
+    <div className="min-h-screen bg-background">
+      <AppHeader
+        back={{ href: "/dashboard", label: "대시보드" }}
+        title={project.title}
+        width="max-w-5xl"
+      />
 
-      <div className="mx-auto max-w-5xl px-4 py-8 flex flex-col gap-8">
+      <main className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
         {/* 1. 편집 섹션 */}
         {project.role !== "viewer" && (
           <ProjectEditSection key={project.id} project={project} />
@@ -91,7 +84,7 @@ export function ProjectDetailClient() {
         {/* 2. 공유 코드 관리 */}
         {project.role !== "viewer" &&
           (codesQuery.isPending ? (
-            <p>공유 코드를 불러오는 중...</p>
+            <p className="card muted p-5">공유 코드를 불러오는 중...</p>
           ) : codesQuery.isError ? (
             <ErrorScreen
               compact
@@ -109,34 +102,35 @@ export function ProjectDetailClient() {
 
         {/* 권한을 끈 뒤에도 기존 셀렉 결과를 확인할 수 있다. */}
         {
-          <section className="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-            <div className="flex items-center justify-between gap-4">
+          <section className="card flex flex-col gap-4 bg-linear-to-br from-white to-brand-50/60 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6 dark:from-zinc-900 dark:to-brand-950/30">
+            <div className="flex items-start gap-3">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-100 text-brand-700 dark:bg-brand-950/60 dark:text-brand-300">
+                <Heart className="size-5" />
+              </span>
               <div>
-                <h2 className="font-semibold text-zinc-900 dark:text-zinc-50">
-                  셀렉 결과
-                </h2>
-                <p className="mt-1 text-sm text-zinc-500">
+                <h2 className="section-title">셀렉 결과</h2>
+                <p className="muted mt-1">
                   게스트가 부여한 좋아요와 별점을 이미지별로 확인할 수 있습니다.
                 </p>
               </div>
-              <Link
-                href={`/projects/${projectId}/selections`}
-                className="shrink-0 rounded-full bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 transition-colors"
-              >
-                결과 보기
-              </Link>
             </div>
+            <Link
+              href={`/projects/${projectId}/selections`}
+              className="btn btn-primary shrink-0"
+            >
+              결과 보기
+              <ArrowRight className="size-4" />
+            </Link>
           </section>
         }
 
         {/* 4. 갤러리 미리보기 */}
-        <section className="rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900 overflow-hidden">
-          <div className="border-b border-zinc-200 px-5 py-3 dark:border-zinc-800">
-            <h2 className="font-semibold text-zinc-900 dark:text-zinc-50">
-              갤러리 미리보기
-            </h2>
+        <section className="card overflow-hidden">
+          <div className="flex items-center gap-2 border-b border-zinc-100 px-5 py-4 dark:border-zinc-800">
+            <Images className="size-4 text-zinc-400" />
+            <h2 className="section-title">갤러리 미리보기</h2>
           </div>
-          <div className="h-[700px] flex flex-col">
+          <div className="flex h-[min(760px,calc(100dvh-8rem))] min-h-[480px] flex-col">
             <GalleryView
               key={`${project.id}:${project.folderId}:${project.resourceKey ?? ""}:${project.folderVersion ?? 1}`}
               listEndpoint={`/api/projects/${projectId}/files`}
@@ -153,7 +147,7 @@ export function ProjectDetailClient() {
             />
           </div>
         </section>
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }

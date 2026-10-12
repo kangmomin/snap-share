@@ -1,16 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
+import { FolderPlus, LogOut, Plus, Search, Star, UserRound } from "lucide-react";
 import { apiFetch } from "@/lib/api/client";
 import { logout } from "@/lib/api/use-me";
 import { useRequireAuth } from "@/lib/api/use-require-auth";
+import { AppHeader } from "@/components/AppHeader";
 import { ErrorScreen } from "@/components/ErrorScreen";
 import { LoadingScreen } from "@/components/LoadingScreen";
 import { ProjectCard } from "@/components/ProjectCard";
 import { Notifications } from "@/components/Notifications";
+import { SiteFooter } from "@/components/SiteFooter";
 import { Spinner } from "@/components/Spinner";
 import type { Project } from "@/types/api";
 
@@ -41,91 +43,110 @@ export default function DashboardPage() {
       (!favorites || p.favorite) &&
       p.title.toLocaleLowerCase().includes(search.toLocaleLowerCase()),
   );
+  const displayName = user.name || user.email;
 
   return (
-    <main className="min-h-screen bg-zinc-50 dark:bg-zinc-950">
-      {/* 헤더 */}
-      <header className="border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
-          <Link href="/dashboard" aria-label="snap-share 대시보드">
-            <Image
-              src="/logo-wordmark.svg"
-              alt="snap-share"
-              width={140}
-              height={32}
-              priority
-            />
-          </Link>
-          <div className="flex items-center gap-4">
-            <Link href="/account" className="min-h-11 py-3 text-sm underline">
-              계정 관리
-            </Link>
-            <span className="text-sm text-zinc-500">
-              {user.name || user.email}
-            </span>
-            {logoutError && (
-              <span role="alert" className="text-sm text-red-500">
-                로그아웃 실패 — 다시 시도해 주세요
+    <div className="flex min-h-screen flex-col bg-background">
+      <AppHeader
+        actions={
+          <>
+            <span
+              className="hidden items-center gap-2 pr-1 text-sm text-zinc-600 md:flex dark:text-zinc-300"
+              title={user.email}
+            >
+              <span
+                aria-hidden="true"
+                className="flex size-8 items-center justify-center rounded-full bg-linear-to-br from-brand-500 to-violet-500 text-xs font-semibold text-white"
+              >
+                {displayName.slice(0, 1).toUpperCase()}
               </span>
-            )}
+              <span className="max-w-40 truncate">{displayName}</span>
+            </span>
+            <Link href="/account" className="btn btn-ghost px-3">
+              <UserRound className="size-4" />
+              <span className="hidden sm:inline">계정 관리</span>
+              <span className="sr-only sm:hidden">계정 관리</span>
+            </Link>
             <button
               type="button"
               onClick={() => {
                 setLogoutError(false);
                 logout().catch(() => setLogoutError(true));
               }}
-              className="text-sm text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200"
+              className="btn btn-ghost px-3"
             >
-              로그아웃
+              <LogOut className="size-4" />
+              <span className="hidden sm:inline">로그아웃</span>
+              <span className="sr-only sm:hidden">로그아웃</span>
             </button>
-          </div>
-        </div>
-      </header>
+          </>
+        }
+      />
 
-      {/* 본문 */}
-      <div className="mx-auto max-w-5xl px-4 py-8">
-        <Notifications />
-        <div className="mb-6 flex items-center justify-between">
-          <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-50">
-            내 프로젝트
-          </h1>
-          <Link
-            href="/projects/new"
-            className="rounded-full bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 transition-colors"
-          >
-            <span aria-hidden="true">+</span> 새 프로젝트
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
+        {logoutError && (
+          <p role="alert" className="alert alert-error mb-6">
+            로그아웃 실패 — 다시 시도해 주세요
+          </p>
+        )}
+
+        <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-zinc-900 sm:text-3xl dark:text-zinc-50">
+              내 프로젝트
+            </h1>
+            <p className="muted mt-1">
+              Drive 폴더를 공유하고 셀렉·다운로드 현황을 확인하세요.
+            </p>
+          </div>
+          <Link href="/projects/new" className="btn btn-primary">
+            <Plus className="size-4" />새 프로젝트
           </Link>
         </div>
 
-        <div className="mb-5 flex flex-wrap gap-3 text-sm">
-          <input
-            aria-label="프로젝트 검색"
-            placeholder="프로젝트 검색"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="min-h-11 rounded border bg-transparent px-3"
-          />
-          <select
-            aria-label="프로젝트 보관 상태"
-            value={view}
-            onChange={(e) => setView(e.target.value)}
-            className="min-h-11 rounded border bg-transparent px-3"
-          >
-            <option value="active">진행 중</option>
-            <option value="archived">보관함</option>
-            <option value="trashed">휴지통</option>
-          </select>
-          <label className="flex min-h-11 items-center gap-2">
-            <input
-              type="checkbox"
-              checked={favorites}
-              onChange={(e) => setFavorites(e.target.checked)}
+        <Notifications />
+
+        <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="relative flex-1 sm:max-w-sm">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-zinc-400"
             />
-            즐겨찾기만
-          </label>
+            <input
+              aria-label="프로젝트 검색"
+              placeholder="프로젝트 검색"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="input w-full pl-10"
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <select
+              aria-label="프로젝트 보관 상태"
+              value={view}
+              onChange={(e) => setView(e.target.value)}
+              className="input flex-1 pr-8 sm:flex-none"
+            >
+              <option value="active">진행 중</option>
+              <option value="archived">보관함</option>
+              <option value="trashed">휴지통</option>
+            </select>
+            <label className="inline-flex min-h-11 items-center gap-2 rounded-full border border-zinc-300 bg-white px-4 text-sm font-medium text-zinc-700 shadow-xs transition-colors select-none hover:bg-zinc-50 has-checked:border-amber-300 has-checked:bg-amber-50 has-checked:text-amber-800 has-focus-visible:ring-4 has-focus-visible:ring-brand-500/15 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:has-checked:border-amber-700 dark:has-checked:bg-amber-950/40 dark:has-checked:text-amber-200">
+              <input
+                type="checkbox"
+                checked={favorites}
+                onChange={(e) => setFavorites(e.target.checked)}
+                className="sr-only"
+              />
+              <Star
+                className={`size-4 ${favorites ? "fill-amber-400 text-amber-500" : ""}`}
+              />
+              즐겨찾기만
+            </label>
+          </div>
         </div>
+
         {projectsQuery.isPending ? (
-          <div className="flex justify-center py-16">
+          <div className="flex justify-center py-20">
             <Spinner size="sm" label="프로젝트 불러오는 중" />
           </div>
         ) : projectsQuery.isError ? (
@@ -136,41 +157,27 @@ export default function DashboardPage() {
             onRetry={() => void projectsQuery.refetch()}
           />
         ) : projects.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-4 rounded-xl border border-dashed border-zinc-300 py-16 text-center dark:border-zinc-700">
-            <p className="text-zinc-500">표시할 프로젝트가 없습니다</p>
-            <Link
-              href="/projects/new"
-              className="rounded-full bg-blue-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-blue-700 transition-colors"
-            >
+          <div className="flex flex-col items-center justify-center gap-4 rounded-2xl border-2 border-dashed border-zinc-200 bg-white/60 px-6 py-16 text-center dark:border-zinc-800 dark:bg-zinc-900/40">
+            <span className="flex size-14 items-center justify-center rounded-2xl bg-brand-50 text-brand-600 dark:bg-brand-950/60 dark:text-brand-300">
+              <FolderPlus className="size-7" />
+            </span>
+            <p className="text-zinc-500 dark:text-zinc-400">
+              표시할 프로젝트가 없습니다
+            </p>
+            <Link href="/projects/new" className="btn btn-primary">
               첫 프로젝트 만들기
             </Link>
           </div>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {projects.map((project) => (
               <ProjectCard key={project.id} project={project} />
             ))}
           </div>
         )}
-      </div>
+      </main>
 
-      <footer className="mx-auto flex max-w-5xl gap-4 px-4 pb-8 pt-4 text-sm text-zinc-600 dark:text-zinc-400">
-        <Link
-          href="/policy#privacy"
-          className="underline underline-offset-2 hover:text-zinc-900 dark:hover:text-zinc-100"
-        >
-          개인정보처리방침
-        </Link>
-        <span aria-hidden="true" className="text-zinc-400 dark:text-zinc-600">
-          ·
-        </span>
-        <Link
-          href="/policy#terms"
-          className="underline underline-offset-2 hover:text-zinc-900 dark:hover:text-zinc-100"
-        >
-          이용약관
-        </Link>
-      </footer>
-    </main>
+      <SiteFooter />
+    </div>
   );
 }

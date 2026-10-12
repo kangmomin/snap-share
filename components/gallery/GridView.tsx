@@ -8,6 +8,7 @@ import {
   memo,
   Fragment,
 } from "react";
+import { Heart } from "lucide-react";
 import { captureDay } from "@/lib/media";
 import { SelectionCheckbox } from "./SelectionCheckbox";
 import { ImagePreview } from "./ImagePreview";
@@ -227,7 +228,7 @@ export function GridView({
   return (
     <div
       ref={containerRef}
-      className="relative grid auto-rows-max content-start grid-cols-2 gap-1 overflow-auto p-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 select-none"
+      className="relative grid auto-rows-max content-start grid-cols-2 gap-2 overflow-auto p-3 sm:grid-cols-3 sm:gap-3 sm:p-4 md:grid-cols-4 lg:grid-cols-5 select-none"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
@@ -248,7 +249,7 @@ export function GridView({
           {groupByDate &&
             (index === 0 ||
               captureDay(img) !== captureDay(images[index - 1])) && (
-              <h3 className="col-span-full px-2 py-3 text-sm font-semibold">
+              <h3 className="col-span-full px-1 pt-4 pb-1 text-sm font-semibold tracking-tight text-zinc-800 first:pt-1 dark:text-zinc-200">
                 {captureDay(img)}
               </h3>
             )}
@@ -272,7 +273,7 @@ export function GridView({
       {hasNextPage && (
         <div
           ref={sentinelRef}
-          className="col-span-full flex justify-center py-3 text-sm text-zinc-500"
+          className="col-span-full flex justify-center py-4 text-sm text-zinc-500 dark:text-zinc-400"
           aria-live="polite"
         >
           {isFetchingNextPage ? "불러오는 중..." : ""}
@@ -282,7 +283,7 @@ export function GridView({
       {/* 드래그 선택 박스 오버레이 (dragRect 가 set 되는 시점이 곧 isDragging=true) */}
       {dragRect && (
         <div
-          className="pointer-events-none absolute border-2 border-blue-500 bg-blue-500/10"
+          className="pointer-events-none absolute rounded-md border-2 border-brand-500 bg-brand-500/10"
           style={{
             left: dragRect.x,
             top: dragRect.y,
@@ -332,7 +333,7 @@ const GridItem = memo(function GridItem({
   return (
     <div
       ref={itemRef}
-      className="group relative aspect-square overflow-hidden rounded bg-zinc-100 dark:bg-zinc-800"
+      className={`group relative aspect-square overflow-hidden rounded-xl bg-zinc-100 shadow-xs ring-offset-2 ring-offset-background transition-[box-shadow] duration-200 dark:bg-zinc-800 ${isSelected ? "ring-2 ring-brand-500 dark:ring-brand-400" : "hover:shadow-lift hover:ring-2 hover:ring-brand-300/70 dark:hover:ring-brand-700/70"}`}
     >
       {/* 이미지 자체를 버튼으로 감싸 키보드 접근성 확보 (Enter/Space 로 릴스 열림) */}
       <button
@@ -340,7 +341,7 @@ const GridItem = memo(function GridItem({
         onClick={() => onOpenReels(index)}
         data-file-id={image.id}
         aria-label={`${image.name} 크게 보기`}
-        className="block h-full w-full"
+        className="block h-full w-full -outline-offset-4"
       >
         <ImagePreview
           key={image.thumbnailUrl + image.fullUrl}
@@ -348,7 +349,7 @@ const GridItem = memo(function GridItem({
           fallbackSrc={image.fullUrl}
           alt=""
           lazy
-          className="h-full w-full object-cover transition-transform motion-safe:group-hover:scale-105 cursor-pointer"
+          className={`h-full w-full cursor-pointer object-cover transition-[transform,filter] duration-300 ease-out motion-safe:group-hover:scale-[1.04] ${isSelected ? "brightness-90" : ""}`}
         />
       </button>
 
@@ -357,16 +358,15 @@ const GridItem = memo(function GridItem({
         checked={isSelected}
         forDownload={markForDownload}
         onToggle={() => onToggleSelect(image.id)}
-        className="absolute left-1.5 top-1.5"
+        className="absolute left-0.5 top-0.5"
       />
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-black/60 px-2 py-1 text-xs text-white">
+      <div
+        className={`pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-black/70 via-black/35 to-transparent px-2.5 pt-6 pb-1.5 text-xs font-medium text-white ${canSelect ? "pr-24" : ""}`}
+      >
         <span className="block truncate">{image.name}</span>
       </div>
       {canSelect && (
-        <fieldset
-          disabled={readOnly}
-          className="absolute right-1 top-1 flex flex-col items-end gap-1 disabled:opacity-60"
-        >
+        <fieldset disabled={readOnly} className="contents">
           <button
             type="button"
             aria-label={`${image.name} ${selection?.liked ? "좋아요 해제" : "좋아요"}`}
@@ -374,9 +374,12 @@ const GridItem = memo(function GridItem({
             onClick={() =>
               onUpdateSelection?.(image, { liked: !selection?.liked })
             }
-            className="flex min-h-11 min-w-11 items-center justify-center rounded bg-black/70 px-2 text-white"
+            className="absolute top-0.5 right-0.5 flex min-h-11 min-w-11 items-center justify-center rounded-full bg-black/40 px-2 text-white backdrop-blur-sm transition-[background-color,transform] -outline-offset-2 hover:bg-black/60 disabled:opacity-60 motion-safe:active:scale-90"
           >
-            {selection?.liked ? "♥" : "♡"}
+            <Heart
+              aria-hidden="true"
+              className={`size-5 ${selection?.liked ? "fill-rose-500 text-rose-500" : ""}`}
+            />
           </button>
           <select
             aria-label={`${image.name} 별점 선택`}
@@ -386,7 +389,7 @@ const GridItem = memo(function GridItem({
                 rating: e.target.value ? Number(e.target.value) : null,
               })
             }
-            className="min-h-11 rounded bg-black/70 px-1 text-sm text-white"
+            className={`absolute right-1 bottom-1 min-h-11 max-w-[calc(100%-0.5rem)] rounded-full bg-black/45 px-2 text-xs backdrop-blur-sm transition-colors -outline-offset-2 hover:bg-black/60 disabled:opacity-60 [&_option]:bg-zinc-900 [&_option]:text-white ${selection?.rating ? "font-semibold text-amber-300" : "text-white"}`}
           >
             <option value="">별점 없음</option>
             {[1, 2, 3, 4, 5].map((n) => (

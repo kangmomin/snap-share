@@ -1,5 +1,6 @@
 "use client";
 
+import { TriangleAlert } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
 import { loginUrl } from "@/lib/api/use-me";
 import { usePathname } from "next/navigation";
@@ -17,16 +18,30 @@ export function ErrorScreen({ message, onRetry, error, compact = false }: ErrorS
   const unauthorized = error instanceof ApiError && error.status === 401;
   const Container = compact ? "div" : "main";
   return (
-    <Container role="alert" className={`flex ${compact ? "" : "min-h-screen"} flex-col items-center justify-center gap-3 bg-zinc-50 p-8 text-center dark:bg-zinc-950`}>
-      <p className="font-medium text-red-500">{unauthorized ? "로그인 세션이 만료되었습니다." : message}</p>
-      {unauthorized && <a href={loginUrl(pathname)} className="underline">다시 로그인</a>}
-      <button
-        type="button"
-        onClick={onRetry}
-        className="rounded-full bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900"
-      >
-        다시 시도
-      </button>
+    <Container
+      role="alert"
+      className={`flex flex-col items-center justify-center gap-4 p-8 text-center ${
+        compact
+          ? "card"
+          : "min-h-screen bg-background"
+      }`}
+    >
+      <span className="flex size-12 items-center justify-center rounded-2xl bg-red-50 text-red-600 dark:bg-red-950/50 dark:text-red-400">
+        <TriangleAlert className="size-6" />
+      </span>
+      <p className="font-medium text-zinc-900 dark:text-zinc-50">
+        {unauthorized ? "로그인 세션이 만료되었습니다." : message}
+      </p>
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        {unauthorized && (
+          <a href={loginUrl(pathname)} className="btn btn-secondary">
+            다시 로그인
+          </a>
+        )}
+        <button type="button" onClick={onRetry} className="btn btn-primary">
+          다시 시도
+        </button>
+      </div>
     </Container>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
+import { FolderSearch } from "lucide-react";
 import { apiFetch } from "@/lib/api/client";
 
 interface Diagnosis {
@@ -32,25 +33,26 @@ export function FolderDiagnosis({
       ? diagnosis.data.result
       : undefined;
   return (
-    <div className="rounded-lg border p-3 text-sm">
+    <div className="flex flex-col gap-1 rounded-xl border border-dashed border-zinc-300 bg-zinc-50/60 p-3 text-sm sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3 dark:border-zinc-700 dark:bg-zinc-900/40">
       <button
         type="button"
-        className="min-h-11 px-2 underline disabled:opacity-50"
+        className="btn btn-secondary self-start"
         disabled={!folderUrl.trim() || diagnosis.isPending}
         onClick={() => diagnosis.mutate()}
       >
+        <FolderSearch className="size-4" />
         {diagnosis.isPending ? "폴더 확인 중…" : "폴더 연결 미리 확인"}
       </button>
-      <p className="text-xs text-zinc-500">
+      <p className="field-hint sm:flex-1">
         파일을 변경하거나 업로드하지 않고 폴더와 미리보기 상태를 확인합니다.
       </p>
       {diagnosis.isError && (
-        <p role="alert" className="mt-2 text-red-600">
+        <p role="alert" className="alert alert-error mt-1 w-full">
           {diagnosis.error.message}
         </p>
       )}
       {result && (
-        <p role="status" className="mt-2">
+        <p role="status" className="alert alert-success mt-1 w-full">
           {result.name} · 미디어 {result.mediaCount}개 · 미리보기{" "}
           {result.previewCount}개 · 하위 폴더 {result.folderCount}개
           {result.hasMore

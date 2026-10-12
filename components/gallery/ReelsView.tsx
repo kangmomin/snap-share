@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { SelectionCheckbox } from "./SelectionCheckbox";
 import { MediaDetail } from "./MediaDetail";
-import { X } from "lucide-react";
+import { ChevronDown, ChevronUp, X } from "lucide-react";
 import type { DriveImage } from "@/types/drive";
 import type { GuestSelection } from "./GalleryView";
 
@@ -97,6 +98,16 @@ export function ReelsView({
       }
     };
   }, [currentIndex, images]);
+
+  // 전체 화면 뷰어가 떠 있는 동안 뒤쪽 문서가 스와이프에 끌려 스크롤되지 않도록 잠근다.
+  useEffect(() => {
+    const root = document.documentElement;
+    const previous = root.style.overflow;
+    root.style.overflow = "hidden";
+    return () => {
+      root.style.overflow = previous;
+    };
+  }, []);
 
   // 키보드 네비게이션 (a11y): ↓ 다음, ↑ 이전, ESC 그리드 복귀
   // 끝 인덱스에서 ↓ 입력 시 hasNextPage 가 있으면 추가 fetch 트리거.
@@ -210,9 +221,12 @@ export function ReelsView({
     onUpdateSelection(currentImage, { liked: !guestLiked });
   }
 
-  return (
+  const isImage = currentImage.mimeType.startsWith("image/");
+
+  // 모바일에서도 화면을 가득 쓰도록 문서 최상단에 100dvh 전체 화면 레이어로 띄운다.
+  return createPortal(
     <div
-      className="relative flex flex-1 flex-col overflow-hidden bg-black"
+      className="fixed inset-x-0 top-0 z-40 flex h-dvh flex-col overflow-hidden overscroll-contain bg-zinc-950"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
       onTouchCancel={() => {
@@ -220,17 +234,20 @@ export function ReelsView({
       }}
     >
       {/* 상단 바: 카운터 + 닫기 버튼 (그라디언트 배경으로 가독성 확보) */}
-      <div className="absolute top-0 inset-x-0 z-10 flex items-center justify-between p-4 bg-gradient-to-b from-black/60 to-transparent text-white">
-        <span className="text-sm font-medium" aria-live="polite">
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-between bg-linear-to-b from-black/60 to-transparent px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-6 text-white sm:px-4 [&>*]:pointer-events-auto">
+        <span
+          className="rounded-full bg-white/10 px-3 py-1 text-sm font-medium tabular-nums ring-1 ring-white/15 backdrop-blur-md"
+          aria-live="polite"
+        >
           {safeIndex + 1} / {images.length}
         </span>
         {onExitReels && (
           <button
             onClick={onExitReels}
             aria-label="릴스 닫기"
-            className="min-h-11 min-w-11 rounded-full p-1 hover:bg-white/10 transition-colors"
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-full bg-white/10 text-white ring-1 ring-white/15 backdrop-blur-md transition-colors hover:bg-white/20"
           >
-            <X size={24} aria-hidden="true" />
+            <X size={22} aria-hidden="true" />
           </button>
         )}
       </div>
@@ -248,7 +265,7 @@ export function ReelsView({
           animate="center"
           exit="exit"
           transition={{ duration: reducedMotion ? 0 : 0.3, ease: "easeInOut" }}
-          className="absolute inset-0 flex items-center justify-center px-10 pb-24 pt-14"
+          className={`absolute inset-0 flex items-center justify-center [--viewer-controls-bottom:calc(max(0.75rem,env(safe-area-inset-bottom))+4rem)] ${isImage ? "" : "pt-[calc(max(0.5rem,env(safe-area-inset-top))+3.5rem)] pb-[calc(max(0.75rem,env(safe-area-inset-bottom))+3.75rem)] sm:px-16"}`}
         >
           <MediaDetail
             key={currentImage.id}
@@ -260,7 +277,7 @@ export function ReelsView({
         </motion.div>
       </AnimatePresence>
 
-      <div className="absolute bottom-4 left-0 right-0 flex flex-wrap items-center justify-between gap-2 bg-black/50 px-4 py-2">
+      <div className="absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 z-10 flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-1 rounded-full bg-black/50 px-1 text-white shadow-lg ring-1 ring-white/15 backdrop-blur-md">
         <SelectionCheckbox
           name={currentImage.name}
           checked={isSelected}
@@ -268,10 +285,10 @@ export function ReelsView({
           onToggle={() => onToggleSelect(currentImage.id)}
         />
         {canSelect && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center justify-center border-l border-white/15 pl-1">
             {/* 별점 1~5 */}
             <div
-              className="flex items-center gap-1"
+              className="flex items-center"
               role="radiogroup"
               aria-label={`${currentImage.name} 별점`}
               onKeyDown={(e) => {
@@ -320,7 +337,7 @@ export function ReelsView({
                     tabIndex={star === (guestRating ?? 1) ? 0 : -1}
                     aria-label={`${star}점`}
                     onClick={() => handleRatingClick(star)}
-                    className="flex min-h-11 min-w-11 items-center justify-center motion-safe:active:scale-90 disabled:opacity-50"
+                    className="flex min-h-11 min-w-11 items-center justify-center rounded-full transition-[background-color,transform] hover:bg-white/10 motion-safe:active:scale-90 disabled:opacity-50 disabled:hover:bg-transparent"
                   >
                     <StarIcon isFilled={filled} />
                   </button>
@@ -334,7 +351,7 @@ export function ReelsView({
               disabled={readOnly}
               aria-pressed={guestLiked}
               aria-label={`${currentImage.name} ${guestLiked ? "좋아요 해제" : "좋아요"}`}
-              className="flex min-h-11 min-w-11 items-center justify-center motion-safe:active:scale-90 disabled:opacity-50"
+              className="flex min-h-11 min-w-11 items-center justify-center rounded-full transition-[background-color,transform] hover:bg-white/10 motion-safe:active:scale-90 disabled:opacity-50 disabled:hover:bg-transparent"
             >
               <HeartIcon isFilled={guestLiked} />
             </button>
@@ -346,22 +363,23 @@ export function ReelsView({
       {safeIndex > 0 && (
         <button
           onClick={goToPrev}
-          className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-black/40 min-h-11 min-w-11 p-2 text-white hover:bg-black/60"
+          className="absolute left-2 top-1/2 z-10 flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white ring-1 ring-white/15 backdrop-blur-md transition-colors hover:bg-white/20 sm:left-4"
           aria-label="이전 이미지"
         >
-          ▲
+          <ChevronUp size={22} aria-hidden="true" />
         </button>
       )}
       {safeIndex < images.length - 1 && (
         <button
           onClick={goToNext}
-          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-black/40 min-h-11 min-w-11 p-2 text-white hover:bg-black/60"
+          className="absolute right-2 top-1/2 z-10 flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white ring-1 ring-white/15 backdrop-blur-md transition-colors hover:bg-white/20 sm:right-4"
           aria-label="다음 이미지"
         >
-          ▼
+          <ChevronDown size={22} aria-hidden="true" />
         </button>
       )}
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -372,11 +390,11 @@ interface HeartIconProps {
 function HeartIcon({ isFilled }: HeartIconProps) {
   return (
     <svg
-      width="28"
-      height="28"
+      width="26"
+      height="26"
       viewBox="0 0 24 24"
-      fill={isFilled ? "#ef4444" : "none"}
-      stroke={isFilled ? "#ef4444" : "white"}
+      fill={isFilled ? "#f43f5e" : "none"}
+      stroke={isFilled ? "#f43f5e" : "rgb(255 255 255 / 0.85)"}
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -394,11 +412,11 @@ interface StarIconProps {
 function StarIcon({ isFilled }: StarIconProps) {
   return (
     <svg
-      width="28"
-      height="28"
+      width="26"
+      height="26"
       viewBox="0 0 24 24"
-      fill={isFilled ? "#facc15" : "none"}
-      stroke={isFilled ? "#facc15" : "white"}
+      fill={isFilled ? "#fbbf24" : "none"}
+      stroke={isFilled ? "#fbbf24" : "rgb(255 255 255 / 0.85)"}
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"

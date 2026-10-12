@@ -21,6 +21,17 @@ import {
 } from "@/lib/download-session";
 import { ApiError } from "@/lib/api/client";
 import { generateZip } from "@/lib/zip";
+import {
+  CircleCheck,
+  CircleX,
+  Clock,
+  Download,
+  FileArchive,
+  LoaderCircle,
+  Maximize2,
+  Minimize2,
+  RotateCcw,
+} from "lucide-react";
 
 interface DownloadDialogProps {
   selectedIds: string[];
@@ -415,31 +426,54 @@ export function DownloadDialog({
     return (
       <aside
         aria-label="다운로드 진행"
-        className="fixed bottom-4 right-4 z-40 w-72 max-w-[calc(100vw-2rem)] rounded-xl border bg-white p-4 shadow-xl dark:bg-zinc-900"
+        className="card fixed right-4 bottom-4 z-40 w-72 max-w-[calc(100vw-2rem)] p-4 shadow-lift dark:shadow-lift"
       >
-        <p className="text-sm font-semibold">
+        <p className="flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-zinc-50">
+          {inProgress ? (
+            <LoaderCircle className="size-4 shrink-0 animate-spin text-brand-600 dark:text-brand-300" />
+          ) : status === "done" ? (
+            <CircleCheck className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+          ) : (
+            <CircleX className="size-4 shrink-0 text-red-600 dark:text-red-400" />
+          )}
           {inProgress
             ? "다운로드 진행 중"
             : status === "done"
               ? "다운로드 완료"
               : "다운로드 중단 또는 확인 필요"}
         </p>
-        <p className="mt-1 text-xs text-zinc-500">
+        <div
+          aria-hidden="true"
+          className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800"
+        >
+          <div
+            className="h-full rounded-full bg-linear-to-r from-brand-500 to-violet-500 transition-[width] duration-300"
+            style={{ width: `${progress}%` }}
+          />
+        </div>
+        <p className="mt-2 text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
           {selectedIds.length}개 · {progress}% · {formatBytes(receivedBytes)}
         </p>
         {errorMsg && (
-          <p role="alert" className="mt-2 text-xs text-red-600">
+          <p
+            role="alert"
+            className="mt-2 text-xs leading-relaxed text-red-600 dark:text-red-400"
+          >
             {errorMsg}
           </p>
         )}
-        <div className="mt-2 flex gap-2">
+        <div className="mt-3 flex gap-2">
           <button
-            className="min-h-11 rounded border px-3 text-sm"
+            className="btn btn-secondary flex-1"
             onClick={() => onMinimizedChange?.(false)}
           >
+            <Maximize2 className="size-4" />
             상세 보기
           </button>
-          <button className="min-h-11 px-3 text-sm" onClick={handleCancel}>
+          <button
+            className={`btn flex-1 ${inProgress ? "btn-danger-ghost" : "btn-ghost"}`}
+            onClick={handleCancel}
+          >
             {inProgress ? "중단" : "닫기"}
           </button>
         </div>
@@ -450,38 +484,42 @@ export function DownloadDialog({
     <div
       ref={dialogRef}
       tabIndex={-1}
-      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center outline-none"
+      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4 outline-none"
       role="dialog"
       aria-modal="true"
       aria-label="다운로드 옵션"
     >
       {/* 오버레이 (진행 중에는 외부 클릭 무시) */}
       <div
-        className="absolute inset-0 bg-black/50"
+        className="absolute inset-0 bg-zinc-950/50 backdrop-blur-sm"
         onClick={inProgress ? undefined : onClose}
       />
 
-      <div className="relative w-full max-w-md rounded-t-2xl bg-white p-6 shadow-xl dark:bg-zinc-900 sm:rounded-2xl">
-        <h2 className="mb-4 text-lg font-semibold text-zinc-900 dark:text-zinc-50">
+      <div className="card relative max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-b-none p-6 shadow-lift sm:rounded-2xl dark:shadow-lift">
+        <h2 className="mb-4 flex items-center gap-2.5 text-lg font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
+          <span className="inline-flex size-9 items-center justify-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-950/60 dark:text-brand-300">
+            <Download className="size-5" />
+          </span>
           이미지 다운로드
         </h2>
 
         {inProgress && onMinimizedChange && (
           <button
-            className="mb-3 min-h-11 rounded border px-3 text-sm"
+            className="btn btn-secondary mb-3 w-full"
             onClick={() => {
               onMinimizedChange(true);
               requestAnimationFrame(() => triggerRef?.current?.focus());
             }}
           >
+            <Minimize2 className="size-4" />
             다운로드를 계속하며 갤러리 보기
           </button>
         )}
 
-        <p className="mb-4 text-sm text-zinc-500">
+        <p className="mb-1 text-sm leading-relaxed text-zinc-600 dark:text-zinc-300">
           선택된 이미지 {selectedIds.length}개를 다운로드합니다.
         </p>
-        <p className="mb-3 text-xs text-zinc-500">
+        <p className="mb-4 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
           {totalBytes === undefined
             ? "전체 용량을 알 수 없습니다"
             : `예상 용량 ${formatBytes(totalBytes)}`}{" "}
@@ -493,42 +531,40 @@ export function DownloadDialog({
           status === "error" ||
           status === "cancelled" ||
           status === "partial") && (
-          <fieldset className="mb-4 space-y-2">
-            <legend className="mb-2 text-sm font-medium text-zinc-700 dark:text-zinc-200">
-              다운로드 방식
-            </legend>
-            <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-zinc-200 p-3 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800">
+          <fieldset className="mb-5 space-y-2">
+            <legend className="field-label mb-2">다운로드 방식</legend>
+            <label className="choice">
               <input
                 type="radio"
                 name="download-mode"
                 value="zip"
                 checked={mode === "zip"}
                 onChange={() => changeMode("zip")}
-                className="mt-0.5"
+                className="mt-0.5 size-4 shrink-0"
               />
               <span className="text-sm">
                 <span className="font-medium text-zinc-900 dark:text-zinc-50">
                   ZIP 한 파일
                 </span>
-                <span className="block text-xs text-zinc-500">
+                <span className="mt-0.5 block text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
                   하나의 압축 파일로 받습니다 (권장)
                 </span>
               </span>
             </label>
-            <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-zinc-200 p-3 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800">
+            <label className="choice">
               <input
                 type="radio"
                 name="download-mode"
                 value="individual"
                 checked={mode === "individual"}
                 onChange={() => changeMode("individual")}
-                className="mt-0.5"
+                className="mt-0.5 size-4 shrink-0"
               />
               <span className="text-sm">
                 <span className="font-medium text-zinc-900 dark:text-zinc-50">
                   개별 파일
                 </span>
-                <span className="block text-xs text-zinc-500">
+                <span className="mt-0.5 block text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
                   파일을 하나씩 다운로드합니다. 브라우저 설정에 따라 차단될 수
                   있습니다.
                 </span>
@@ -539,15 +575,17 @@ export function DownloadDialog({
 
         {/* 진행률 */}
         {inProgress && (
-          <div className="mb-4">
-            <div className="mb-1 flex justify-between text-xs text-zinc-500">
+          <div className="mb-4 rounded-xl border border-zinc-200 bg-zinc-50/60 p-4 dark:border-zinc-800 dark:bg-zinc-950/40">
+            <div className="mb-2 flex justify-between text-xs font-medium text-zinc-600 dark:text-zinc-300">
               <span>
                 {status === "downloading" ? "다운로드 중..." : "압축 중..."}
               </span>
-              <span>{byteProgress ?? progress}%</span>
+              <span className="text-brand-600 tabular-nums dark:text-brand-300">
+                {byteProgress ?? progress}%
+              </span>
             </div>
             <div
-              className="h-2 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-700"
+              className="h-2.5 w-full overflow-hidden rounded-full bg-zinc-200/80 dark:bg-zinc-800"
               role="progressbar"
               aria-valuenow={byteProgress ?? progress}
               aria-valuemin={0}
@@ -555,12 +593,12 @@ export function DownloadDialog({
               aria-label="다운로드 진행률"
             >
               <div
-                className="h-full bg-blue-600 transition-all"
+                className="h-full rounded-full bg-linear-to-r from-brand-500 to-violet-500 transition-[width] duration-300"
                 style={{ width: `${byteProgress ?? progress}%` }}
               />
             </div>
             {transferStarted > 0 && (
-              <p className="mt-2 text-xs text-zinc-500">
+              <p className="mt-2 text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
                 수신 {formatBytes(receivedBytes)}
                 {totalBytes !== undefined
                   ? ` / ${formatBytes(totalBytes)}`
@@ -574,36 +612,46 @@ export function DownloadDialog({
         {/* 상태 메시지 영역: aria-live 로 SR 즉시 안내 */}
         <div role="status" aria-live="polite">
           {status === "done" && (
-            <p className="mb-4 text-sm text-green-600">
+            <p className="alert alert-success mb-4 flex items-center gap-2">
+              <CircleCheck className="size-4 shrink-0" />
               브라우저에 다운로드를 전달했습니다.
             </p>
           )}
 
           {(status === "error" || status === "partial") && (
-            <p className="mb-4 text-sm text-red-500">{errorMsg}</p>
+            <p className="alert alert-error mb-4 empty:hidden">{errorMsg}</p>
           )}
 
           {status === "cancelled" && (
-            <p className="mb-4 text-sm text-zinc-500">
+            <p className="alert mb-4 border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-300">
               {errorMsg ?? "다운로드가 취소되었습니다."}
             </p>
           )}
         </div>
         {Object.keys(transfers).length > 0 && (
-          <details className="mb-4 text-xs">
-            <summary className="min-h-11 cursor-pointer py-3">
+          <details className="disclosure mb-4 rounded-xl border border-zinc-200 px-4 text-xs dark:border-zinc-800">
+            <summary className="min-h-11 cursor-pointer py-3 text-sm text-zinc-800 dark:text-zinc-100">
               파일별 전송 결과
             </summary>
-            <ul className="max-h-40 overflow-auto">
+            <ul className="max-h-40 divide-y divide-zinc-100 overflow-auto border-t border-zinc-100 dark:divide-zinc-800 dark:border-zinc-800">
               {selectedIds.map((id) => (
-                <li key={id} className="py-1">
+                <li
+                  key={id}
+                  className="truncate py-2 text-zinc-700 dark:text-zinc-300"
+                >
+                  {transferIcon(transfers[id]?.status)}
                   {images?.find((image) => image.id === id)?.name ?? id} ·{" "}
-                  {transfers[id]?.status ?? "대기"} ·{" "}
-                  {formatBytes(transfers[id]?.bytes ?? 0)}
+                  <span className={transferTone(transfers[id]?.status)}>
+                    {transfers[id]?.status ?? "대기"}
+                  </span>{" "}
+                  ·{" "}
+                  <span className="tabular-nums">
+                    {formatBytes(transfers[id]?.bytes ?? 0)}
+                  </span>
                 </li>
               ))}
             </ul>
-            <p className="mt-2 text-zinc-500">
+            <p className="field-hint border-t border-zinc-100 py-3 dark:border-zinc-800">
               완료 표시는 브라우저에 저장을 요청했다는 뜻입니다. 디스크 저장
               여부는 브라우저에서 확인해 주세요.
             </p>
@@ -611,15 +659,17 @@ export function DownloadDialog({
         )}
 
         {/* 버튼 */}
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-3">
           {(status === "idle" ||
             status === "error" ||
             status === "cancelled" ||
             status === "partial") && (
-            <button
-              onClick={handleStart}
-              className="flex-1 rounded-full bg-blue-600 py-2 text-sm font-medium text-white hover:bg-blue-700 transition-colors"
-            >
+            <button onClick={handleStart} className="btn btn-primary flex-1">
+              {status === "partial" ? (
+                <RotateCcw className="size-4" />
+              ) : (
+                <Download className="size-4" />
+              )}
               {status === "partial"
                 ? `실패한 ${failedIds.length}개 다시 시도`
                 : mode === "zip"
@@ -631,16 +681,14 @@ export function DownloadDialog({
           {status === "partial" && mode === "zip" && zipCount > 0 && (
             <button
               onClick={() => void runDownload(true)}
-              className="flex-1 rounded-full border px-3 py-2 text-sm"
+              className="btn btn-secondary flex-1"
             >
+              <FileArchive className="size-4" />
               받은 {zipCount}개만 ZIP 저장
             </button>
           )}
           {status === "done" && (
-            <button
-              onClick={onClose}
-              className="flex-1 rounded-full bg-zinc-900 py-2 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900"
-            >
+            <button onClick={onClose} className="btn btn-secondary flex-1">
               닫기
             </button>
           )}
@@ -650,7 +698,7 @@ export function DownloadDialog({
         {status !== "done" && (
           <button
             onClick={handleCancel}
-            className="mt-3 w-full rounded-full py-2 text-sm text-zinc-600 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
+            className={`btn mt-2 w-full ${inProgress ? "btn-danger-ghost" : "btn-ghost"}`}
           >
             취소
           </button>
@@ -658,4 +706,34 @@ export function DownloadDialog({
       </div>
     </div>
   );
+}
+
+function isTransferSuccess(status?: string) {
+  return status === "ZIP에 포함" || status === "브라우저로 전달";
+}
+
+function transferIcon(status?: string) {
+  const icon = "mr-2 inline-block size-3.5 align-[-2px]";
+  if (isTransferSuccess(status))
+    return (
+      <CircleCheck
+        className={`${icon} text-emerald-600 dark:text-emerald-400`}
+      />
+    );
+  if (status === "실패")
+    return <CircleX className={`${icon} text-red-600 dark:text-red-400`} />;
+  if (status === "수신 중")
+    return (
+      <LoaderCircle
+        className={`${icon} animate-spin text-brand-500 dark:text-brand-300`}
+      />
+    );
+  return <Clock className={`${icon} text-zinc-400 dark:text-zinc-500`} />;
+}
+
+function transferTone(status?: string) {
+  if (isTransferSuccess(status))
+    return "font-medium text-emerald-700 dark:text-emerald-300";
+  if (status === "실패") return "font-medium text-red-600 dark:text-red-400";
+  return "text-zinc-500 dark:text-zinc-400";
 }

@@ -26,13 +26,19 @@ export function SelectionCheckbox({
         event.stopPropagation();
         onToggle();
       }}
-      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-md border-2 ${checked ? "border-blue-500 bg-blue-600 text-white" : "border-white bg-black/50 text-white"} ${className}`}
+      className={`group/check flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${className}`}
     >
-      <Check
-        size={24}
+      <span
         aria-hidden="true"
-        className={checked ? "" : "invisible"}
-      />
+        className={`flex size-7 items-center justify-center rounded-lg border-2 shadow-sm transition-[background-color,border-color,transform] duration-150 motion-safe:group-active/check:scale-90 ${checked ? "border-brand-500 bg-brand-600 text-white shadow-brand-900/30" : "border-white/90 bg-black/35 text-white backdrop-blur-sm group-hover/check:bg-black/55"}`}
+      >
+        <Check
+          size={18}
+          strokeWidth={3}
+          aria-hidden="true"
+          className={checked ? "" : "invisible"}
+        />
+      </span>
     </button>
   );
 }

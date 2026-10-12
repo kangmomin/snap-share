@@ -8,6 +8,7 @@ import { apiFetch } from "@/lib/api/client";
 import { projectPermissions, type Project } from "@/types/api";
 import type { ListImagesResult } from "@/types/drive";
 import { ImagePreview } from "@/components/gallery/ImagePreview";
+import { Archive, ArchiveRestore, Copy, FolderOpen, Star } from "lucide-react";
 
 export function ProjectCard({ project }: { project: Project }) {
   const ref = useRef<HTMLElement>(null);
@@ -72,10 +73,19 @@ export function ProjectCard({ project }: { project: Project }) {
   const lifecycle = project.lifecycle ?? "active";
   const owner = !project.role || project.role === "owner";
   const cover = files.data?.images[0];
+  const permissions = projectPermissions(project);
+  const status =
+    lifecycle === "archived"
+      ? "보관됨"
+      : lifecycle === "trashed"
+        ? "휴지통"
+        : project.sharingPaused
+          ? "공유 중지"
+          : "진행 중";
   return (
     <article
       ref={ref}
-      className="overflow-hidden rounded-xl border bg-white dark:bg-zinc-900"
+      className="card group flex flex-col overflow-hidden transition-shadow hover:shadow-lift"
     >
       <Link
         href={
@@ -83,76 +93,104 @@ export function ProjectCard({ project }: { project: Project }) {
             ? `/projects/${project.id}/selections`
             : `/projects/${project.id}`
         }
-        className="block p-4"
+        className="flex flex-1 flex-col rounded-t-2xl focus-visible:outline-offset-[-2px]"
       >
-        <div className="mb-3 flex h-36 items-center justify-center overflow-hidden rounded bg-zinc-100 dark:bg-zinc-800">
+        <div className="relative flex aspect-[16/10] items-center justify-center overflow-hidden bg-zinc-100 dark:bg-zinc-800">
           {cover ? (
             <ImagePreview
               src={cover.thumbnailUrl}
               fallbackSrc={cover.fullUrl}
               alt=""
               lazy
-              className="h-full w-full object-cover"
+              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
             />
           ) : (
-            <span aria-hidden="true">📁</span>
+            <FolderOpen
+              className="size-10 text-zinc-300 dark:text-zinc-600"
+              strokeWidth={1.5}
+            />
           )}
+          <span
+            aria-hidden="true"
+            className={`absolute top-3 left-3 rounded-full px-2.5 py-1 text-xs font-medium shadow-sm backdrop-blur-md ${
+              status === "진행 중"
+                ? "bg-white/85 text-emerald-700 dark:bg-zinc-900/80 dark:text-emerald-300"
+                : "bg-white/85 text-zinc-700 dark:bg-zinc-900/80 dark:text-zinc-300"
+            }`}
+          >
+            <span
+              className={`mr-1.5 inline-block size-1.5 rounded-full align-middle ${
+                status === "진행 중" ? "bg-emerald-500" : "bg-zinc-400"
+              }`}
+            />
+            {status}
+          </span>
         </div>
-        <h2 className="truncate font-semibold">{project.title}</h2>
-        <p className="mt-1 text-xs text-zinc-500">
-          {[
-            projectPermissions(project).allowSelection && "셀렉 허용",
-            projectPermissions(project).allowDownload && "다운로드 허용",
-          ]
-            .filter(Boolean)
-            .join(" · ")}{" "}
-          · {project.shareMode === "private" ? "비공개 연결" : "공개 링크"} ·{" "}
-          {lifecycle === "archived"
-            ? "보관됨"
-            : lifecycle === "trashed"
-              ? "휴지통"
-              : project.sharingPaused
-                ? "공유 중지"
-                : "진행 중"}
-        </p>
-        {files.data && (
-          <p className="mt-2 text-xs text-zinc-500">
-            직속 미디어 {files.data.images.length}
-            {files.data.nextPageToken ? "+" : ""}개 · 하위 폴더 제외
+        <div className="flex flex-1 flex-col p-4 sm:p-5">
+          <h2 className="truncate text-base font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
+            {project.title}
+          </h2>{" "}
+          <p className="mt-2 flex flex-wrap gap-1.5">
+            {permissions.allowSelection && (
+              <span className="badge badge-brand">셀렉 허용</span>
+            )}{" "}
+            {permissions.allowDownload && (
+              <span className="badge badge-neutral">다운로드 허용</span>
+            )}{" "}
+            <span className="badge badge-neutral">
+              {project.shareMode === "private" ? "비공개 연결" : "공개 링크"}
+            </span>{" "}
+            <span className="sr-only">{status}</span>
           </p>
-        )}
-        {files.isError && (
-          <p className="mt-2 text-xs text-zinc-500">Drive 상태 확인 필요</p>
-        )}
-        {(projectPermissions(project).allowSelection ||
-          !!project.selectionCount) && (
-          <p className="mt-2 text-sm">
-            최종 제출 {project.submittedCount ?? 0}/{project.codeCount ?? 0}명 ·
-            평가된 파일 {project.selectionCount ?? 0}개
-          </p>
-        )}
-        <time
-          className="mt-2 block text-xs text-zinc-400"
-          dateTime={project.updatedAt}
-        >
-          {new Date(project.updatedAt).toLocaleDateString("ko-KR")}
-        </time>
+          {(permissions.allowSelection || !!project.selectionCount) && (
+            <p className="mt-3 text-sm text-zinc-700 dark:text-zinc-300">
+              최종 제출{" "}
+              <strong className="font-semibold text-zinc-900 dark:text-zinc-50">
+                {project.submittedCount ?? 0}/{project.codeCount ?? 0}명
+              </strong>{" "}
+              · 평가된 파일{" "}
+              <strong className="font-semibold text-zinc-900 dark:text-zinc-50">
+                {project.selectionCount ?? 0}개
+              </strong>
+            </p>
+          )}
+          <div className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 pt-3 text-xs text-zinc-500 dark:text-zinc-400">
+            {files.data && (
+              <span>
+                직속 미디어 {files.data.images.length}
+                {files.data.nextPageToken ? "+" : ""}개 · 하위 폴더 제외
+              </span>
+            )}
+            {files.isError && (
+              <span className="text-amber-700 dark:text-amber-400">
+                Drive 상태 확인 필요
+              </span>
+            )}
+            <time className="ml-auto" dateTime={project.updatedAt}>
+              {new Date(project.updatedAt).toLocaleDateString("ko-KR")}
+            </time>
+          </div>
+        </div>
       </Link>
-      <div className="flex flex-wrap gap-2 border-t px-3 text-sm">
+      <div className="flex items-center gap-1 border-t border-zinc-100 px-2 dark:border-zinc-800">
         <button
-          className="min-h-11 px-2"
+          className="btn btn-ghost btn-icon"
           aria-label={`${project.title} 즐겨찾기`}
           aria-pressed={!!project.favorite}
           disabled={action.isPending}
           onClick={() => action.mutate("favorite")}
         >
-          {project.favorite ? "★" : "☆"}
+          <Star
+            className={`size-[18px] ${
+              project.favorite ? "fill-amber-400 text-amber-500" : ""
+            }`}
+          />
         </button>
         {owner && (
-          <>
+          <div className="ml-auto flex items-center">
             {lifecycle === "active" ? (
               <button
-                className="min-h-11 px-2 underline"
+                className="btn btn-ghost px-3"
                 disabled={action.isPending}
                 onClick={() => {
                   if (
@@ -163,29 +201,32 @@ export function ProjectCard({ project }: { project: Project }) {
                     action.mutate("archive");
                 }}
               >
+                <Archive className="size-4" />
                 보관
               </button>
             ) : (
               <button
-                className="min-h-11 px-2 underline"
+                className="btn btn-ghost px-3"
                 disabled={action.isPending}
                 onClick={() => action.mutate("restore")}
               >
+                <ArchiveRestore className="size-4" />
                 복원
               </button>
             )}
             <button
-              className="min-h-11 px-2 underline"
+              className="btn btn-ghost px-3"
               disabled={action.isPending}
               onClick={() => action.mutate("duplicate")}
             >
+              <Copy className="size-4" />
               설정 복제
             </button>
-          </>
+          </div>
         )}
       </div>
       {action.isError && (
-        <p role="alert" className="px-4 pb-3 text-sm text-red-600">
+        <p role="alert" className="alert alert-error mx-3 mb-3">
           {action.error.message}
         </p>
       )}

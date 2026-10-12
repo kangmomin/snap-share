@@ -82,7 +82,7 @@ export function CodeEntryForm({ slug, initialCode }: CodeEntryFormProps) {
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
-        <label htmlFor="share-code" className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+        <label htmlFor="share-code" className="field-label">
           공유 코드
         </label>
         <input
@@ -93,18 +93,21 @@ export function CodeEntryForm({ slug, initialCode }: CodeEntryFormProps) {
           onChange={(e) => setCode(e.target.value)}
           placeholder="공유 코드를 입력하세요"
           autoFocus
-          className="rounded-lg border border-zinc-300 px-4 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+          autoCapitalize="characters"
+          autoComplete="off"
+          spellCheck={false}
+          className="input min-h-12 text-center font-mono text-base tracking-wider placeholder:font-sans placeholder:tracking-normal"
         />
       </div>
 
       {error && (
-        <p role="alert" className="text-sm text-red-500">{error}</p>
+        <p role="alert" className="alert alert-error">{error}</p>
       )}
 
       <button
         type="submit"
         disabled={isVerifying || !code.trim()}
-        className="rounded-full bg-blue-600 py-2.5 text-sm font-medium text-white hover:bg-blue-700 transition-colors disabled:opacity-50"
+        className="btn btn-primary min-h-12 w-full text-base"
       >
         {isVerifying ? "확인 중..." : "입장하기"}
       </button>

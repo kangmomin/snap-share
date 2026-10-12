@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
+import { Trash2, TriangleAlert } from "lucide-react";
 import { useModalA11y } from "@/lib/use-modal-a11y";
 import Link from "next/link";
 import { FolderDiagnosis } from "@/components/FolderDiagnosis";
@@ -39,22 +40,25 @@ function DeleteConfirmDialog({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/50" onClick={onCancel} />
+      <div
+        className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+        onClick={onCancel}
+      />
       <div
         ref={dialogRef}
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="delete-project-title"
-        className="relative rounded-xl bg-white p-6 shadow-xl dark:bg-zinc-900 w-full max-w-sm mx-4 outline-none"
+        className="relative mx-4 w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-6 shadow-lift outline-none dark:border-zinc-800 dark:bg-zinc-900"
       >
-        <h3
-          id="delete-project-title"
-          className="mb-2 font-semibold text-zinc-900 dark:text-zinc-50"
-        >
+        <span className="mb-4 flex size-11 items-center justify-center rounded-full bg-red-50 text-red-600 dark:bg-red-950/50 dark:text-red-400">
+          <TriangleAlert className="size-5" />
+        </span>
+        <h3 id="delete-project-title" className="section-title mb-2 text-lg">
           프로젝트 삭제
         </h3>
-        <p className="mb-4 text-sm text-zinc-500">
+        <p className="muted mb-6">
           프로젝트를 휴지통으로 이동하고 모든 공유 코드를 회수합니다. 프로젝트는
           복원할 수 있지만 회수한 코드는 복원되지 않습니다.
         </p>
@@ -62,7 +66,7 @@ function DeleteConfirmDialog({
           <button
             type="button"
             onClick={onCancel}
-            className="flex-1 rounded-full border border-zinc-300 py-2 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300"
+            className="btn btn-secondary flex-1"
           >
             취소
           </button>
@@ -70,7 +74,7 @@ function DeleteConfirmDialog({
             type="button"
             onClick={onConfirm}
             disabled={isDeleting}
-            className="flex-1 rounded-full bg-red-600 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+            className="btn btn-danger flex-1"
           >
             {isDeleting ? "삭제 중..." : "삭제"}
           </button>
@@ -205,28 +209,24 @@ export function ProjectEditSection({ project }: ProjectEditSectionProps) {
   }
 
   return (
-    <section className="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-      <div className="mb-4 flex items-center justify-between">
-        <h2 className="font-semibold text-zinc-900 dark:text-zinc-50">
-          프로젝트 설정
-        </h2>
+    <section className="card p-5 sm:p-6">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h2 className="section-title">프로젝트 설정</h2>
         {isOwner && (
           <button
             ref={deleteTriggerRef}
             type="button"
             onClick={() => setShowDeleteConfirm(true)}
-            className="text-sm text-red-500 hover:text-red-700"
+            className="btn btn-danger-ghost -mr-2 px-3"
           >
+            <Trash2 className="size-4" />
             프로젝트 삭제
           </button>
         )}
       </div>
 
       {isLegacyTokenMode && (
-        <div
-          role="alert"
-          className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-100"
-        >
+        <div role="alert" className="alert alert-warning mb-4">
           이 프로젝트는 더 이상 지원되지 않는 &lsquo;내 토큰&rsquo; 모드입니다.
           폴더를 <strong>&lsquo;링크가 있는 모든 사용자&rsquo;</strong> 로
           공유한 뒤 아래에 새 폴더 URL 을 입력하고 저장하면 공개 폴더 모드로
@@ -234,13 +234,10 @@ export function ProjectEditSection({ project }: ProjectEditSectionProps) {
         </div>
       )}
 
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-5">
         {/* 제목 */}
         <div className="flex flex-col gap-1.5">
-          <label
-            htmlFor="edit-project-title"
-            className="text-sm font-medium text-zinc-700 dark:text-zinc-300"
-          >
+          <label htmlFor="edit-project-title" className="field-label">
             제목
           </label>
           <input
@@ -249,22 +246,19 @@ export function ProjectEditSection({ project }: ProjectEditSectionProps) {
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             maxLength={120}
-            className="rounded-lg border border-zinc-300 px-4 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+            className="input w-full"
           />
         </div>
 
         {/* Drive 폴더 — URL 재입력으로 변경 */}
         <div className="flex flex-col gap-1.5">
-          <label
-            htmlFor="edit-folder-url"
-            className="text-sm font-medium text-zinc-700 dark:text-zinc-300"
-          >
+          <label htmlFor="edit-folder-url" className="field-label">
             Drive 폴더 URL{" "}
-            <span className="font-normal text-zinc-500">
+            <span className="font-normal text-zinc-500 dark:text-zinc-400">
               (변경 시에만 입력)
             </span>
           </label>
-          <p className="font-mono text-xs text-zinc-500 dark:text-zinc-400 truncate">
+          <p className="field-hint truncate font-mono">
             현재: {project.folderId}
           </p>
           <input
@@ -274,51 +268,51 @@ export function ProjectEditSection({ project }: ProjectEditSectionProps) {
             value={folderUrl}
             onChange={(e) => setFolderUrl(e.target.value)}
             placeholder="https://drive.google.com/drive/folders/..."
-            className="rounded-lg border border-zinc-300 px-4 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+            className="input w-full"
           />
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+          <p className="field-hint">
             폴더 연결 방식과 루트 폴더 변경은 소유자만 관리합니다.
           </p>
         </div>
 
         {isOwner && (
           <>
-            <label className="flex flex-col gap-2 text-sm">
+            <label className="field-label flex flex-col gap-1.5">
               Drive 연결 방식
               <select
                 value={shareMode}
                 onChange={(e) => setShareMode(e.target.value)}
-                className="min-h-11 rounded border bg-transparent px-3"
+                className="input w-full font-normal"
               >
                 <option value="public">공개 링크</option>
                 <option value="private">비공개 Drive 연결</option>
               </select>
             </label>
             {shareMode === "private" && (
-              <p className="text-sm">
+              <p className="muted">
                 연결한 계정의 폴더와 하위 미디어를 프로젝트 수신자에게
                 공유합니다.{" "}
-                <Link href="/account" className="underline">
+                <Link href="/account" className="link-inline">
                   Drive 연결 관리
                 </Link>
               </p>
             )}
             {folderUrl.trim() && (
               <>
-                <label className="flex flex-col gap-2 text-sm">
+                <label className="field-label flex flex-col gap-1.5">
                   기존 권한·평가 처리
                   <select
                     aria-label="폴더 변경 시 기존 데이터"
                     value={folderPolicy}
                     onChange={(e) => setFolderPolicy(e.target.value)}
-                    className="min-h-11 rounded border bg-transparent px-3"
+                    className="input w-full font-normal"
                   >
                     <option value="">처리 방식을 선택하세요</option>
                     <option value="keep">기존 코드와 평가 유지</option>
                     <option value="reset">기존 코드 회수와 평가 초기화</option>
                   </select>
                 </label>
-                <p className="text-xs text-zinc-500">
+                <p className="field-hint -mt-3">
                   유지하면 기존 코드로 새 폴더에 접근합니다. 이전 폴더의 평가는
                   기록으로 남고 현재 폴더 밖 파일은 열리지 않습니다.
                 </p>
@@ -327,38 +321,35 @@ export function ProjectEditSection({ project }: ProjectEditSectionProps) {
             )}
           </>
         )}
-        <label className="flex min-h-11 items-center gap-2 text-sm">
+        <label className="choice items-center text-sm font-medium text-zinc-800 dark:text-zinc-200">
           <input
             type="checkbox"
+            className="size-4"
             checked={paused}
             onChange={(e) => setPaused(e.target.checked)}
           />
           공유 일시 중지
         </label>
         {permissions.allowSelection && (
-          <label className="flex flex-col gap-2 text-sm">
+          <label className="field-label flex flex-col gap-1.5">
             평가 마감 일시 (선택)
             <input
               type="datetime-local"
               value={deadline}
               onChange={(e) => setDeadline(e.target.value)}
-              className="min-h-11 rounded border bg-transparent px-3"
+              className="input w-full font-normal"
             />
           </label>
         )}
         <ProjectPermissions {...permissions} onChange={setPermissions} />
 
         {saveError && (
-          <p role="alert" className="text-sm text-red-500">
+          <p role="alert" className="alert alert-error">
             {saveError}
           </p>
         )}
         {saveSuccess && (
-          <p
-            role="status"
-            aria-live="polite"
-            className="text-sm text-green-600"
-          >
+          <p role="status" aria-live="polite" className="alert alert-success">
             저장되었습니다.
           </p>
         )}
@@ -367,7 +358,7 @@ export function ProjectEditSection({ project }: ProjectEditSectionProps) {
           type="button"
           onClick={handleSave}
           disabled={isSaving}
-          className="self-start rounded-full bg-zinc-900 px-5 py-2 text-sm font-medium text-white hover:bg-zinc-700 transition-colors disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
+          className="btn btn-primary self-start px-6"
         >
           {isSaving ? "저장 중..." : "저장"}
         </button>

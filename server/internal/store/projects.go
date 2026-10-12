@@ -10,10 +10,10 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const projectCols = `id::text, user_id, title, folder_id, share_mode, purpose, slug, created_at, updated_at, resource_key, sharing_paused, lifecycle, selection_deadline, folder_version, allow_selection, allow_download`
+const projectCols = `id::text, user_id, title, folder_id, share_mode, purpose, slug, created_at, updated_at, resource_key, sharing_paused, lifecycle, selection_deadline, folder_version, allow_selection, allow_download, primary_version_name`
 
 func projectDest(p *Project) []any {
-	return []any{&p.ID, &p.UserID, &p.Title, &p.FolderID, &p.ShareMode, &p.Purpose, &p.Slug, &p.CreatedAt, &p.UpdatedAt, &p.ResourceKey, &p.SharingPaused, &p.Lifecycle, &p.SelectionDeadline, &p.FolderVersion, &p.AllowSelection, &p.AllowDownload}
+	return []any{&p.ID, &p.UserID, &p.Title, &p.FolderID, &p.ShareMode, &p.Purpose, &p.Slug, &p.CreatedAt, &p.UpdatedAt, &p.ResourceKey, &p.SharingPaused, &p.Lifecycle, &p.SelectionDeadline, &p.FolderVersion, &p.AllowSelection, &p.AllowDownload, &p.PrimaryVersionName}
 }
 func scanProject(row pgx.Row) (*Project, error) {
 	var p Project

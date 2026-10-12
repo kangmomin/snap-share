@@ -1,0 +1,213 @@
+package api
+
+import (
+	"net/http"
+	"strings"
+
+	"snapshare/server/internal/store"
+)
+
+// 프로젝트 폴더가 기본 버전("셀렉" 등)이고, 추가 버전(1차 보정 …)은 각자의 Drive 폴더를 가진다.
+// 파일 요청의 ?version=<id> 는 Drive 루트만 바꿔 끼우므로 권한 검사와 프록시 로직은 그대로 재사용된다.
+
+type versionsResponse struct {
+	PrimaryName string                 `json:"primaryName"`
+	Versions    []store.ProjectVersion `json:"versions"`
+}
+
+func (s *Server) handleListVersions(w http.ResponseWriter, r *http.Request) {
+	p := s.requireProjectRole(w, r, "viewer")
+	if p == nil {
+		return
+	}
+	versions, err := s.Store.ListVersions(r.Context(), p.ID)
+	if err != nil {
+		internalError(w, "listVersions", err)
+		return
+	}
+	writeJSON(w, 200, versionsResponse{PrimaryName: p.PrimaryVersionName, Versions: versions})
+}
+
+func validVersionName(name string) (string, bool) {
+	name = strings.TrimSpace(name)
+	return name, charLenBetween(name, 1, 40)
+}
+
+func (s *Server) handleCreateVersion(w http.ResponseWriter, r *http.Request) {
+	p := s.requireProjectRole(w, r, "editor")
+	if p == nil {
+		return
+	}
+	var body struct {
+		Name          string `json:"name"`
+		Source        string `json:"source"`
+		FolderURL     string `json:"folderUrl"`
+		FolderID      string `json:"folderId"`
+		Published     *bool  `json:"published"`
+		AllowDownload *bool  `json:"allowDownload"`
+	}
+	if decodeJSON(r, &body, false) != nil {
+		writeErrorMsg(w, 400, "BAD_REQUEST", "요청 본문이 올바르지 않습니다")
+		return
+	}
+	name, ok := validVersionName(body.Name)
+	if !ok {
+		writeErrorMsg(w, 400, "BAD_REQUEST", "버전 이름은 1~40자여야 합니다")
+		return
+	}
+	in := store.CreateVersionInput{Name: name, Source: body.Source, Published: true, AllowDownload: true}
+	if body.Published != nil {
+		in.Published = *body.Published
+	}
+	if body.AllowDownload != nil {
+		in.AllowDownload = *body.AllowDownload
+	}
+	switch body.Source {
+	case "link":
+		in.FolderID = extractFolderID(body.FolderURL)
+		in.ResourceKey = extractResourceKey(body.FolderURL)
+		if in.FolderID == "" {
+			writeErrorMsg(w, 400, "VALIDATION", "올바른 Google Drive 폴더 URL 을 입력해 주세요.")
+			return
+		}
+		if verr := s.verifyDriveAccess(r.Context(), in.FolderID, in.ResourceKey, p.UserID, p.ShareMode); verr != nil {
+			writeErrorMsg(w, verr.Status, "VALIDATION", verr.Message)
+			return
+		}
+	case "subfolder":
+		// 루트 폴더의 직속 하위 폴더만 허용한다 — 다른 폴더 ID 를 끼워 넣어 공유 범위를 넓히지 못하게.
+		dr, key, ok := s.resolveDrive(w, r, p)
+		if !ok {
+			return
+		}
+		meta, err := s.fileInFolder(dr, p, key, body.FolderID, true)
+		if err != nil {
+			writeDriveError(w, "versions.subfolder", err)
+			return
+		}
+		in.FolderID = body.FolderID
+		in.ResourceKey = meta.ResourceKey
+	default:
+		writeErrorMsg(w, 400, "BAD_REQUEST", "폴더 링크 또는 하위 폴더를 선택해 주세요")
+		return
+	}
+	v, err := s.Store.CreateVersion(r.Context(), p.ID, in)
+	if err != nil {
+		writeStoreError(w, "createVersion", err)
+		return
+	}
+	writeJSON(w, 201, v)
+}
+
+func (s *Server) handleUpdateVersion(w http.ResponseWriter, r *http.Request) {
+	p := s.requireProjectRole(w, r, "editor")
+	if p == nil {
+		return
+	}
+	var body struct {
+		Name          *string `json:"name"`
+		Published     *bool   `json:"published"`
+		AllowDownload *bool   `json:"allowDownload"`
+		Position      *int    `json:"position"`
+	}
+	if decodeJSON(r, &body, false) != nil {
+		writeErrorMsg(w, 400, "BAD_REQUEST", "요청 본문이 올바르지 않습니다")
+		return
+	}
+	if body.Name != nil {
+		name, ok := validVersionName(*body.Name)
+		if !ok {
+			writeErrorMsg(w, 400, "BAD_REQUEST", "버전 이름은 1~40자여야 합니다")
+			return
+		}
+		body.Name = &name
+	}
+	id := r.PathValue("versionId")
+	if id == "primary" {
+		if body.Name == nil || body.Published != nil || body.AllowDownload != nil || body.Position != nil {
+			writeErrorMsg(w, 400, "BAD_REQUEST", "기본 버전은 이름만 바꿀 수 있습니다")
+			return
+		}
+		if err := s.Store.RenamePrimaryVersion(r.Context(), p.ID, *body.Name); err != nil {
+			internalError(w, "renamePrimaryVersion", err)
+			return
+		}
+		writeJSON(w, 200, map[string]string{"primaryName": *body.Name})
+		return
+	}
+	if !isUUID(id) || (body.Position != nil && (*body.Position < 0 || *body.Position > 1000)) {
+		writeError(w, 400, "BAD_REQUEST")
+		return
+	}
+	v, err := s.Store.UpdateVersion(r.Context(), p.ID, id, store.UpdateVersionInput{Name: body.Name, Published: body.Published, AllowDownload: body.AllowDownload, Position: body.Position})
+	if err != nil {
+		internalError(w, "updateVersion", err)
+		return
+	}
+	if v == nil {
+		writeError(w, 404, "Not Found")
+		return
+	}
+	writeJSON(w, 200, v)
+}
+
+func (s *Server) handleDeleteVersion(w http.ResponseWriter, r *http.Request) {
+	p := s.requireProjectRole(w, r, "editor")
+	if p == nil {
+		return
+	}
+	id := r.PathValue("versionId")
+	if !isUUID(id) {
+		writeError(w, 404, "Not Found")
+		return
+	}
+	deleted, err := s.Store.DeleteVersion(r.Context(), p.ID, id)
+	if err != nil {
+		internalError(w, "deleteVersion", err)
+		return
+	}
+	if !deleted {
+		writeError(w, 404, "Not Found")
+		return
+	}
+	w.WriteHeader(204)
+}
+
+// withVersion 은 ?version= 으로 지정한 버전의 폴더를 Drive 루트로 하는 프로젝트 사본을 돌려준다.
+// 버전을 지정하지 않으면 (p, nil). 게스트는 공개된 버전만 볼 수 있다. 실패 시 응답을 쓰고 ok=false.
+func (s *Server) withVersion(w http.ResponseWriter, r *http.Request, p *store.Project, guest bool) (*store.Project, *store.ProjectVersion, bool) {
+	id := r.URL.Query().Get("version")
+	if id == "" {
+		return p, nil, true
+	}
+	if !isUUID(id) {
+		writeError(w, 404, "Not Found")
+		return nil, nil, false
+	}
+	v, err := s.Store.GetVersion(r.Context(), p.ID, id)
+	if err != nil {
+		internalError(w, "getVersion", err)
+		return nil, nil, false
+	}
+	if v == nil || (guest && !v.Published) {
+		writeError(w, 404, "Not Found")
+		return nil, nil, false
+	}
+	copy := *p
+	copy.FolderID = v.FolderID
+	copy.ResourceKey = v.ResourceKey
+	return &copy, v, true
+}
+
+// guestVersions 는 게스트 메타 응답용 버전 목록이다 (폴더 ID 등 내부 정보 제외).
+func guestVersions(p *store.Project, versions []store.ProjectVersion, isOwner bool, code *store.ShareCode) []map[string]any {
+	out := []map[string]any{}
+	download := isOwner || p.GuestPermissions(code).AllowDownload
+	for _, v := range versions {
+		if !v.Published && !isOwner {
+			continue
+		}
+		out = append(out, map[string]any{"id": v.ID, "name": v.Name, "published": v.Published, "allowDownload": download && v.AllowDownload})
+	}
+	return out
+}

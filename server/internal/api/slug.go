@@ -79,21 +79,32 @@ func (s *Server) handleSlugMeta(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	var versions []store.ProjectVersion
+	if hasAccess {
+		var err error
+		if versions, err = s.Store.ListVersions(r.Context(), project.ID); err != nil {
+			internalError(w, "slugVersions", err)
+			return
+		}
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{
-		"id":                project.ID,
-		"title":             project.Title,
-		"purpose":           project.Purpose,
-		"allowSelection":    project.AllowSelection,
-		"allowDownload":     project.AllowDownload,
-		"hasAccess":         hasAccess,
-		"isOwner":           isOwner,
-		"codeId":            codeID,
-		"expiresAt":         expiresAt,
-		"folderId":          project.FolderID,
-		"folderVersion":     project.FolderVersion,
-		"sharingPaused":     !project.GuestOpen(),
-		"selectionDeadline": project.SelectionDeadline,
-		"guest":             guestPolicy(project, guestCode),
+		"primaryVersionName": project.PrimaryVersionName,
+		"versions":           guestVersions(project, versions, isOwner, guestCode),
+		"id":                 project.ID,
+		"title":              project.Title,
+		"purpose":            project.Purpose,
+		"allowSelection":     project.AllowSelection,
+		"allowDownload":      project.AllowDownload,
+		"hasAccess":          hasAccess,
+		"isOwner":            isOwner,
+		"codeId":             codeID,
+		"expiresAt":          expiresAt,
+		"folderId":           project.FolderID,
+		"folderVersion":      project.FolderVersion,
+		"sharingPaused":      !project.GuestOpen(),
+		"selectionDeadline":  project.SelectionDeadline,
+		"guest":              guestPolicy(project, guestCode),
 	})
 }
 

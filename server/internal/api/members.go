@@ -50,6 +50,7 @@ func writeStoreError(w http.ResponseWriter, tag string, err error) {
 			"DOWNLOAD_CANCELLED":            "권한 변경 또는 연결 종료로 다운로드가 중단되었습니다.",
 			"DOWNLOADS_STOPPING":            "다운로드 중단을 확인하지 못해 권한을 변경하지 않았습니다. 잠시 후 다시 시도해 주세요.",
 			"PERMISSION_TRANSITION_EXPIRED": "권한 변경 대기 시간이 지났습니다. 다시 시도해 주세요.",
+			"VERSION_LIMIT":                 "버전은 프로젝트당 최대 20개까지 추가할 수 있습니다.",
 		}
 		if message, ok := messages[p]; ok {
 			writeErrorMsg(w, 409, string(p), message)

@@ -92,6 +92,9 @@ func (s *Server) serveFileList(w http.ResponseWriter, r *http.Request, project *
 	result.Breadcrumbs = breadcrumbs
 	base := strings.TrimSuffix(r.URL.Path, "/")
 	query := url.Values{"path": {r.URL.Query().Get("path")}}
+	if version := r.URL.Query().Get("version"); version != "" {
+		query.Set("version", version)
+	}
 	for i := range result.Images {
 		item := &result.Images[i]
 		item.FolderPath = r.URL.Query().Get("path")
@@ -169,6 +172,10 @@ func (s *Server) handleProjectFiles(w http.ResponseWriter, r *http.Request) {
 	if project == nil {
 		return
 	}
+	project, _, ok := s.withVersion(w, r, project, false)
+	if !ok {
+		return
+	}
 	s.serveFileList(w, r, project, "projects.files")
 }
 
@@ -180,6 +187,10 @@ func (s *Server) handleProjectFileRaw(w http.ResponseWriter, r *http.Request) {
 	}
 	project := s.requireProjectRole(w, r, "editor")
 	if project == nil {
+		return
+	}
+	project, _, ok := s.withVersion(w, r, project, false)
+	if !ok {
 		return
 	}
 	r, finish, ok := s.trackDownloadStream(w, r, project.ID, store.DownloadActor{UserID: s.sessionUserID(w, r)})
@@ -197,6 +208,10 @@ func (s *Server) handleSlugFiles(w http.ResponseWriter, r *http.Request) {
 	if project == nil {
 		return
 	}
+	project, _, ok := s.withVersion(w, r, project, s.sessionUserID(w, r) != project.UserID)
+	if !ok {
+		return
+	}
 	s.serveFileList(w, r, project, "s.files")
 }
 
@@ -210,13 +225,18 @@ func (s *Server) handleSlugFileRaw(w http.ResponseWriter, r *http.Request) {
 	if project == nil {
 		return
 	}
+	guest := s.sessionUserID(w, r) != project.UserID
+	project, version, ok := s.withVersion(w, r, project, guest)
+	if !ok {
+		return
+	}
 	actor := store.DownloadActor{UserID: project.UserID}
-	if s.sessionUserID(w, r) != project.UserID {
+	if guest {
 		c, ok := s.activeGuest(w, r, project.ID)
 		if !ok {
 			return
 		}
-		if !project.GuestPermissions(c).AllowDownload {
+		if !project.GuestPermissions(c).AllowDownload || (version != nil && !version.AllowDownload) {
 			writeErrorMsg(w, 403, "DOWNLOAD_DISABLED", "이 코드에는 원본 다운로드 권한이 없습니다")
 			return
 		}
@@ -360,13 +380,19 @@ func (s *Server) serveThumbnail(w http.ResponseWriter, r *http.Request, p *store
 }
 func (s *Server) handleProjectThumbnail(w http.ResponseWriter, r *http.Request) {
 	p := s.requireProjectRole(w, r, "viewer")
-	if p != nil {
+	if p == nil {
+		return
+	}
+	if p, _, ok := s.withVersion(w, r, p, false); ok {
 		s.serveThumbnail(w, r, p)
 	}
 }
 func (s *Server) handleSlugThumbnail(w http.ResponseWriter, r *http.Request) {
 	p := s.requireSlugAccess(w, r)
-	if p != nil {
+	if p == nil {
+		return
+	}
+	if p, _, ok := s.withVersion(w, r, p, s.sessionUserID(w, r) != p.UserID); ok {
 		s.serveThumbnail(w, r, p)
 	}
 }

@@ -10,6 +10,19 @@ import {
 } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
+import {
+  Columns2,
+  Film,
+  Heart,
+  ImageOff,
+  LayoutGrid,
+  ListChecks,
+  RotateCcw,
+  SearchX,
+  Send,
+  TriangleAlert,
+  Undo2,
+} from "lucide-react";
 import { loginUrl } from "@/lib/api/use-me";
 import { apiFetch, ApiError } from "@/lib/api/client";
 import { Spinner } from "@/components/Spinner";
@@ -493,17 +506,20 @@ export function GalleryView({
     <div className="flex min-h-0 flex-1 flex-col">
       <nav
         aria-label="폴더 경로"
-        className="flex flex-wrap gap-1 border-b px-4 py-2 text-sm"
+        className="flex flex-wrap items-center gap-x-0.5 border-b px-2 py-0.5 text-sm sm:px-3"
       >
         {(
           data?.pages[0]?.breadcrumbs ?? [
             { id: "root", name: "전체 폴더", path: "" },
           ]
-        ).map((crumb, i) => (
-          <span key={crumb.id}>
+        ).map((crumb, i, crumbs) => (
+          <span
+            key={crumb.id}
+            className="flex items-center text-zinc-300 dark:text-zinc-600"
+          >
             {i > 0 && " / "}
             <button
-              className="min-h-11 px-2 underline"
+              className={`inline-flex min-h-11 max-w-[60vw] items-center truncate rounded-lg px-2 transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800 ${i === crumbs.length - 1 ? "font-semibold text-zinc-900 dark:text-zinc-50" : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-50"}`}
               onClick={() => changeFolder(crumb.path)}
             >
               {crumb.name}
@@ -511,29 +527,31 @@ export function GalleryView({
           </span>
         ))}
       </nav>
-      <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 px-4 py-2 dark:border-zinc-800">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b px-3 py-2 sm:px-4">
         <button
-          className="min-h-11 rounded border px-3 text-sm"
+          className="btn btn-secondary px-3.5 aria-pressed:border-brand-300 aria-pressed:bg-brand-50 aria-pressed:text-brand-700 dark:aria-pressed:border-brand-700 dark:aria-pressed:bg-brand-950/50 dark:aria-pressed:text-brand-200"
           onClick={exitReels}
           aria-pressed={viewMode === "grid"}
         >
+          <LayoutGrid className="size-4" aria-hidden="true" />
           그리드
         </button>
         <button
-          className="min-h-11 rounded border px-3 text-sm"
+          className="btn btn-secondary px-3.5 aria-pressed:border-brand-300 aria-pressed:bg-brand-50 aria-pressed:text-brand-700 dark:aria-pressed:border-brand-700 dark:aria-pressed:bg-brand-950/50 dark:aria-pressed:text-brand-200"
           onClick={() => setViewMode("reels")}
           disabled={!images.length}
           aria-pressed={viewMode === "reels"}
         >
+          <Film className="size-4" aria-hidden="true" />
           릴스
         </button>
-        <span className="text-xs text-zinc-500">
+        <span className="text-xs text-zinc-500 tabular-nums sm:ml-1 dark:text-zinc-400">
           불러온 {allImages.length}개 · 표시 {images.length}개
           {hasNextPage ? " (더 있음)" : ""}
         </span>
         {hasNextPage && (
           <button
-            className="min-h-11 px-2 text-sm underline"
+            className="link px-1"
             onClick={() => {
               if (loadingAll) {
                 loadingAllRef.current = false;
@@ -547,23 +565,24 @@ export function GalleryView({
           </button>
         )}
       </div>
-      <p className="border-b px-4 py-2 text-xs text-zinc-500">
+      <p className="border-b bg-zinc-50/70 px-3 py-2 text-xs text-zinc-500 sm:px-4 dark:bg-zinc-900/40 dark:text-zinc-400">
         {allowDownload ? "체크: 다운로드 대상" : "체크: 일괄 작업·비교 대상"}
         {allowSelection ? " · 하트와 별점: 셀렉 평가" : ""}
       </p>
-      <div className="flex flex-wrap gap-2 border-b p-3 text-sm">
+      <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2.5 text-sm sm:px-4">
         <input
+          type="search"
           aria-label="불러온 파일명 검색"
           placeholder="불러온 파일에서 이름 검색"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="min-h-11 min-w-0 rounded border bg-transparent px-3"
+          className="input w-full min-w-0 sm:w-64"
         />
         <select
           aria-label="파일 정렬"
           value={sort}
           onChange={(e) => setSort(e.target.value as SortKey)}
-          className="min-h-11 rounded border bg-transparent px-2"
+          className="input min-w-34 flex-1 pr-8 sm:min-w-0 sm:flex-none"
         >
           <option value="natural">자연 이름순</option>
           <option value="name">이름순</option>
@@ -574,7 +593,7 @@ export function GalleryView({
           aria-label="사진 필터"
           value={filter}
           onChange={(e) => setFilter(e.target.value as Filter)}
-          className="min-h-11 rounded border bg-transparent px-2"
+          className="input min-w-34 flex-1 pr-8 sm:min-w-0 sm:flex-none"
         >
           <option value="all">모든 파일</option>
           <option value="selected">선택한 파일</option>
@@ -591,7 +610,7 @@ export function GalleryView({
             aria-label="최소 별점"
             value={minimumRating}
             onChange={(e) => setMinimumRating(Number(e.target.value))}
-            className="min-h-11 rounded border bg-transparent px-2"
+            className="input min-w-34 flex-1 pr-8 sm:min-w-0 sm:flex-none"
           >
             {[1, 2, 3, 4, 5].map((n) => (
               <option key={n} value={n}>
@@ -600,7 +619,7 @@ export function GalleryView({
             ))}
           </select>
         )}
-        <label className="flex min-h-11 items-center gap-2">
+        <label className="btn btn-secondary px-3.5 has-checked:border-brand-300 has-checked:bg-brand-50 has-checked:text-brand-700 dark:has-checked:border-brand-700 dark:has-checked:bg-brand-950/50 dark:has-checked:text-brand-200">
           <input
             type="checkbox"
             checked={groupByDate}
@@ -609,18 +628,19 @@ export function GalleryView({
           촬영일별 묶기
         </label>
         <button
-          className="min-h-11 px-2 underline"
+          className="btn btn-ghost px-3 sm:ml-auto"
           onClick={() => setSelected(new Set(images.map((i) => i.id)))}
         >
+          <ListChecks className="size-4" aria-hidden="true" />
           표시된 {images.length}개 선택
         </button>
       </div>
       {folders.length > 0 && (
-        <div className="flex flex-wrap gap-2 border-b p-3">
+        <div className="flex gap-2 overflow-x-auto overscroll-x-contain border-b px-3 py-2.5 sm:flex-wrap sm:px-4">
           {folders.map((folder) => (
             <button
               key={folder.id}
-              className="min-h-11 rounded border px-3 text-sm"
+              className="btn btn-secondary shrink-0 rounded-xl px-3.5"
               onClick={() =>
                 changeFolder([folderPath, folder.id].filter(Boolean).join("/"))
               }
@@ -631,15 +651,18 @@ export function GalleryView({
         </div>
       )}
       {allowSelection && (
-        <div className="flex flex-wrap items-center gap-3 border-b p-3 text-sm">
-          <span>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b bg-brand-50/40 px-3 py-2.5 text-sm sm:px-4 dark:bg-brand-950/20">
+          <span className="text-zinc-700 dark:text-zinc-300">
             {policy?.label || "이 코드"} · 불러온 파일 중 미평가{" "}
             {allImages.length - evaluated}개
             {policy?.maxSelections
               ? ` · 최대 ${policy.maxSelections}개 평가 가능`
               : ""}
           </span>
-          <span role="status">
+          <span
+            role="status"
+            className={`badge ${pendingSaves ? "badge-brand" : failedEdits.size ? "badge-danger" : selectionsQuery.isSuccess ? "badge-success" : "badge-neutral"}`}
+          >
             {pendingSaves
               ? `저장 중 (${pendingSaves})`
               : failedEdits.size
@@ -649,17 +672,19 @@ export function GalleryView({
                   : "평가 불러오는 중"}
           </span>
           {deadline && (
-            <span>마감 {new Date(deadline).toLocaleString("ko-KR")}</span>
+            <span className="badge badge-warning">
+              마감 {new Date(deadline).toLocaleString("ko-KR")}
+            </span>
           )}
           {locked ? (
-            <strong>
+            <strong className="font-semibold text-amber-700 dark:text-amber-300">
               {policy?.submittedAt
                 ? "최종 제출됨 · 관리자에게 재개를 요청하세요"
                 : "마감되어 평가가 잠겼습니다"}
             </strong>
           ) : (
             <button
-              className="min-h-11 rounded bg-blue-600 px-4 text-white disabled:opacity-50"
+              className="btn btn-primary"
               disabled={
                 !!pendingSaves ||
                 !!failedEdits.size ||
@@ -675,12 +700,13 @@ export function GalleryView({
                   submitMutation.mutate();
               }}
             >
+              <Send className="size-4" aria-hidden="true" />
               최종 제출
             </button>
           )}
           {!!undo.length && !locked && (
             <button
-              className="min-h-11 px-2 underline"
+              className="btn btn-ghost px-3"
               disabled={!!pendingSaves || submitMutation.isPending}
               onClick={() => {
                 if (!allowSelection || submitMutation.isPending || locked)
@@ -689,16 +715,18 @@ export function GalleryView({
                 setUndo([]);
               }}
             >
+              <Undo2 className="size-4" aria-hidden="true" />
               마지막 평가 되돌리기
             </button>
           )}
           {selectedImages.length > 0 && !locked && (
             <>
               <button
-                className="min-h-11 rounded border px-3"
+                className="btn btn-secondary px-3.5"
                 disabled={!!pendingSaves || submitMutation.isPending}
                 onClick={() => bulkEvaluate({ liked: true })}
               >
+                <Heart className="size-4 text-rose-500" aria-hidden="true" />
                 선택 {selectedImages.length}개 좋아요
               </button>
               <select
@@ -715,7 +743,7 @@ export function GalleryView({
                     });
                   e.target.value = "";
                 }}
-                className="min-h-11 rounded border bg-transparent px-2"
+                className="input pr-8"
               >
                 <option value="">일괄 별점</option>
                 {[1, 2, 3, 4, 5].map((n) => (
@@ -730,10 +758,10 @@ export function GalleryView({
         </div>
       )}
       {selectionsQuery.isError && allowSelection && (
-        <div role="alert" className="p-3 text-red-600">
+        <div role="alert" className="alert alert-error mx-3 mt-3 sm:mx-4">
           평가 정보를 불러오지 못했습니다.{" "}
           <button
-            className="underline"
+            className="font-medium underline underline-offset-4"
             onClick={() => void selectionsQuery.refetch()}
           >
             다시 시도
@@ -749,13 +777,13 @@ export function GalleryView({
       {(selectionError || failedEdits.size > 0) && (
         <div
           role="alert"
-          className="flex flex-wrap gap-3 p-3 text-sm text-red-600"
+          className="alert alert-error mx-3 mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 sm:mx-4"
         >
           {selectionError || "저장하지 못한 변경이 있습니다."}
           {!!failedEdits.size && (
             <>
               <button
-                className="min-h-11 underline"
+                className="min-h-11 font-medium underline underline-offset-4 disabled:opacity-50"
                 disabled={!!pendingSaves || locked || submitMutation.isPending}
                 onClick={() => {
                   if (!allowSelection || submitMutation.isPending || locked)
@@ -766,7 +794,7 @@ export function GalleryView({
                 실패한 변경 다시 저장
               </button>
               <button
-                className="min-h-11 underline"
+                className="min-h-11 font-medium underline underline-offset-4 disabled:opacity-50"
                 disabled={!!pendingSaves || submitMutation.isPending}
                 onClick={() => {
                   setFailedEdits(new Map());
@@ -783,16 +811,31 @@ export function GalleryView({
       {isError && (
         <div
           role="alert"
-          className="flex justify-center gap-3 p-3 text-sm text-red-600"
+          className="alert alert-error mx-3 mt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 sm:mx-4"
         >
           사진을 더 불러오지 못했습니다.
-          <button className="underline" onClick={() => void fetchNextPage()}>
+          <button
+            className="inline-flex min-h-11 items-center gap-1.5 font-medium underline underline-offset-4"
+            onClick={() => void fetchNextPage()}
+          >
+            <RotateCcw className="size-4" aria-hidden="true" />
             추가 사진 다시 시도
           </button>
         </div>
       )}
       {images.length === 0 && (
-        <p className="p-8 text-center text-zinc-500">
+        <p className="flex flex-col items-center gap-3 px-6 py-16 text-center text-sm text-zinc-500 dark:text-zinc-400">
+          {allImages.length ? (
+            <SearchX
+              className="size-8 text-zinc-300 dark:text-zinc-600"
+              aria-hidden="true"
+            />
+          ) : (
+            <ImageOff
+              className="size-8 text-zinc-300 dark:text-zinc-600"
+              aria-hidden="true"
+            />
+          )}
           {allImages.length
             ? "조건에 맞는 파일이 없습니다"
             : "이 폴더에는 표시할 미디어가 없습니다"}
@@ -854,22 +897,24 @@ export function GalleryView({
         )}
       </div>
       {selectedImages.length > 0 && (
-        <div className="border-t p-3 text-sm">
+        <div className="flex flex-wrap items-center gap-1 border-t px-2 py-1 text-sm sm:px-3">
           <button
             ref={compareTriggerRef}
-            className="min-h-11 px-3 underline"
+            className="btn btn-ghost px-3"
             disabled={
               selectedImages.length !== 2 ||
               selectedImages.some((i) => !i.mimeType.startsWith("image/"))
             }
             onClick={() => setComparing(true)}
           >
+            <Columns2 className="size-4" aria-hidden="true" />
             선택한 두 사진 비교
           </button>
           <button
-            className="min-h-11 px-3 underline"
+            className="btn btn-ghost px-3"
             onClick={() => setSelected(new Set())}
           >
+            <RotateCcw className="size-4" aria-hidden="true" />
             선택 초기화
           </button>
         </div>
@@ -923,15 +968,13 @@ function GalleryErrorView({
 
   if (error instanceof DriveApiError && error.status === 403) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center p-8">
-        <p className="font-medium text-red-500">접근 권한이 없습니다</p>
-        <p className="max-w-sm text-sm text-zinc-500">
-          이 폴더에 접근 권한이 없습니다.
-        </p>
-        <button
-          onClick={onGoHome}
-          className="rounded-full bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900"
-        >
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
+        <span className="flex size-12 items-center justify-center rounded-full bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-400">
+          <TriangleAlert className="size-6" aria-hidden="true" />
+        </span>
+        <p className="section-title">접근 권한이 없습니다</p>
+        <p className="muted max-w-sm">이 폴더에 접근 권한이 없습니다.</p>
+        <button onClick={onGoHome} className="btn btn-secondary mt-2">
           돌아가기
         </button>
       </div>
@@ -940,15 +983,15 @@ function GalleryErrorView({
 
   if (error instanceof DriveApiError && error.status === 404) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center p-8">
-        <p className="font-medium text-red-500">폴더를 찾을 수 없습니다</p>
-        <p className="max-w-sm text-sm text-zinc-500">
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
+        <span className="flex size-12 items-center justify-center rounded-full bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-400">
+          <TriangleAlert className="size-6" aria-hidden="true" />
+        </span>
+        <p className="section-title">폴더를 찾을 수 없습니다</p>
+        <p className="muted max-w-sm">
           폴더 ID 가 존재하지 않거나 삭제되었을 수 있습니다.
         </p>
-        <button
-          onClick={onGoHome}
-          className="rounded-full bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900"
-        >
+        <button onClick={onGoHome} className="btn btn-secondary mt-2">
           돌아가기
         </button>
       </div>
@@ -957,25 +1000,25 @@ function GalleryErrorView({
 
   if (error instanceof DriveApiError && error.status === 410) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center p-8">
-        <p className="font-medium text-red-500">
-          이 갤러리는 더 이상 이용할 수 없습니다
-        </p>
-        <p className="max-w-sm text-sm text-zinc-500">
-          관리자에게 문의해 주세요.
-        </p>
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
+        <span className="flex size-12 items-center justify-center rounded-full bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-400">
+          <TriangleAlert className="size-6" aria-hidden="true" />
+        </span>
+        <p className="section-title">이 갤러리는 더 이상 이용할 수 없습니다</p>
+        <p className="muted max-w-sm">관리자에게 문의해 주세요.</p>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center p-8">
-      <p className="font-medium text-red-500">이미지를 불러오지 못했습니다</p>
-      <p className="text-sm text-zinc-500">{(error as Error).message}</p>
-      <button
-        onClick={onRetry}
-        className="rounded-full bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900"
-      >
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
+      <span className="flex size-12 items-center justify-center rounded-full bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-400">
+        <TriangleAlert className="size-6" aria-hidden="true" />
+      </span>
+      <p className="section-title">이미지를 불러오지 못했습니다</p>
+      <p className="muted max-w-sm">{(error as Error).message}</p>
+      <button onClick={onRetry} className="btn btn-primary mt-2">
+        <RotateCcw className="size-4" aria-hidden="true" />
         다시 시도
       </button>
     </div>
@@ -1003,15 +1046,15 @@ function UnauthorizedRedirect({ onAuthError }: { onAuthError?: () => void }) {
 
   if (onAuthError) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center p-8">
-        <p className="text-zinc-500">다시 코드를 입력해 주세요.</p>
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
+        <p className="muted">다시 코드를 입력해 주세요.</p>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center p-8">
-      <p className="text-zinc-500">로그인 페이지로 이동합니다...</p>
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
+      <p className="muted">로그인 페이지로 이동합니다...</p>
     </div>
   );
 }

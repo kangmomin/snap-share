@@ -5,7 +5,17 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMe, loginUrl } from "@/lib/api/use-me";
+import {
+  Check,
+  Download,
+  Heart,
+  Images,
+  KeyRound,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
 import { LoadingScreen } from "@/components/LoadingScreen";
+import { SiteFooter } from "@/components/SiteFooter";
 
 // OAuth 콜백 실패 시 /?error=auth 로 돌아온다 — 배너로 안내.
 // useSearchParams 는 정적 페이지에서 Suspense 경계가 필요해 별도 컴포넌트로 분리.
@@ -15,7 +25,7 @@ function AuthErrorBanner() {
   return (
     <p
       role="alert"
-      className="mt-6 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-600 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-400"
+      className="alert alert-error mt-6"
     >
       Google 로그인에 실패했습니다. 다시 시도해 주세요.
     </p>
@@ -45,52 +55,86 @@ export default function HomePage() {
   }
 
   return (
-    <main className="min-h-screen">
-      {/* Hero */}
-      <section className="mx-auto flex max-w-5xl flex-col items-center px-6 pt-20 pb-12 text-center">
+    <main className="min-h-screen overflow-x-clip">
+      {/* Nav */}
+      <nav className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
         <Image
-          src="/logo.svg"
+          src="/logo-wordmark.svg"
           alt="snap-share"
-          width={88}
-          height={88}
+          width={140}
+          height={32}
           priority
-          className="drop-shadow-md"
         />
-        <Suspense fallback={null}>
-          <AuthErrorBanner />
-        </Suspense>
-        <h1 className="mt-6 text-4xl font-bold tracking-tight text-zinc-900 sm:text-5xl dark:text-zinc-50">
-          Google Drive 폴더를
-          <br className="sm:hidden" /> 한 번에 공유하세요
-        </h1>
-        <p className="mt-5 max-w-xl text-lg leading-relaxed text-zinc-600 dark:text-zinc-400">
-          내 Drive 폴더의 이미지를 미리보고, 공유 코드 한 줄로 친구·고객에게
-          일괄 다운로드를 제공하세요. Google 로그인 한 번이면 시작합니다.
-        </p>
+        <button
+          type="button"
+          onClick={() => {
+            window.location.href = loginUrl("/dashboard");
+          }}
+          className="btn btn-ghost px-3"
+        >
+          로그인
+        </button>
+      </nav>
 
-        <div className="mt-10 flex flex-col items-center gap-3">
-          <SignInButton />
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">
-            공유 코드를 받았다면 받은 링크를 직접 열어주세요
+      {/* Hero */}
+      <section className="relative">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 -top-24 -z-10 mx-auto h-[520px] max-w-4xl bg-[radial-gradient(closest-side,theme(--color-brand-200/70%),transparent)] blur-2xl dark:bg-[radial-gradient(closest-side,theme(--color-brand-900/60%),transparent)]"
+        />
+        <div className="mx-auto flex max-w-5xl flex-col items-center px-4 pt-12 pb-16 text-center sm:px-6 sm:pt-20">
+          <Image
+            src="/logo.svg"
+            alt="snap-share"
+            width={72}
+            height={72}
+            priority
+            className="drop-shadow-lg"
+          />
+          <Suspense fallback={null}>
+            <AuthErrorBanner />
+          </Suspense>
+          <span className="badge badge-brand mt-6 px-3 py-1">
+            <Sparkles className="size-3.5" />
+            로그인 없이 공유 코드로 입장
+          </span>
+          <h1 className="mt-5 text-4xl leading-tight font-bold tracking-tight text-balance text-zinc-900 sm:text-6xl sm:leading-[1.1] dark:text-zinc-50">
+            Google Drive 폴더를
+            <br />
+            <span className="text-gradient">한 번에 공유하세요</span>
+          </h1>
+          <p className="mt-6 max-w-xl text-base leading-relaxed text-balance text-zinc-600 sm:text-lg dark:text-zinc-400">
+            내 Drive 폴더의 이미지를 미리보고, 공유 코드 한 줄로 친구·고객에게
+            일괄 다운로드를 제공하세요. Google 로그인 한 번이면 시작합니다.
           </p>
+
+          <div className="mt-9 flex flex-col items-center gap-3">
+            <SignInButton />
+            <p className="text-sm text-zinc-500 dark:text-zinc-400">
+              공유 코드를 받았다면 받은 링크를 직접 열어주세요
+            </p>
+          </div>
+
+          <HeroPreview />
         </div>
       </section>
 
       {/* Features */}
-      <section className="mx-auto max-w-5xl px-6 py-16">
-        <h2 className="text-center text-2xl font-bold text-zinc-900 dark:text-zinc-50">
-          snap-share 가 하는 일
-        </h2>
-        <div className="mt-10 grid gap-6 sm:grid-cols-3">
+      <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
+        <SectionHeading eyebrow="Features">snap-share 가 하는 일</SectionHeading>
+        <div className="mt-10 grid gap-4 sm:grid-cols-3 sm:gap-6">
           <FeatureCard
+            icon={<Images className="size-5" />}
             title="폴더 통째로 미리보기"
             body="Google Drive 폴더 ID 만 등록하면 그 안의 이미지를 썸네일 그리드로 한눈에 확인할 수 있습니다."
           />
           <FeatureCard
+            icon={<Download className="size-5" />}
             title="원클릭 일괄 다운로드"
             body="불러온 이미지 중 원하는 사진을 골라 ZIP으로 다운로드하세요. 용량이 크면 여러 번 나누거나 개별 파일로 받을 수 있습니다."
           />
           <FeatureCard
+            icon={<KeyRound className="size-5" />}
             title="공유 코드로 게스트 초대"
             body="프로젝트별로 공유 코드를 발급하세요. 게스트는 Google 로그인 없이 코드만으로 접근·다운로드할 수 있습니다."
           />
@@ -98,12 +142,10 @@ export default function HomePage() {
       </section>
 
       {/* How it works */}
-      <section className="bg-zinc-50 dark:bg-zinc-950/50">
-        <div className="mx-auto max-w-5xl px-6 py-16">
-          <h2 className="text-center text-2xl font-bold text-zinc-900 dark:text-zinc-50">
-            사용 흐름
-          </h2>
-          <ol className="mt-10 grid gap-6 sm:grid-cols-3">
+      <section className="border-y border-zinc-200/70 bg-white dark:border-zinc-800/80 dark:bg-zinc-900/40">
+        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
+          <SectionHeading eyebrow="How it works">사용 흐름</SectionHeading>
+          <ol className="mt-10 grid gap-4 sm:grid-cols-3 sm:gap-6">
             <Step
               n={1}
               title="Google 로그인"
@@ -124,57 +166,46 @@ export default function HomePage() {
       </section>
 
       {/* Trust / Limited Use */}
-      <section className="mx-auto max-w-3xl px-6 py-16 text-center">
-        <h2 className="text-2xl font-bold text-zinc-900 dark:text-zinc-50">
-          Drive 데이터는 매개 외 용도로 쓰이지 않습니다
-        </h2>
-        <p className="mt-4 leading-relaxed text-zinc-600 dark:text-zinc-400">
-          공개 링크 또는 사용자가 별도로 읽기 권한을 연결한 비공개 폴더를
-          미리보기·평가·다운로드에 사용합니다. Drive 파일을 수정하거나 업로드하지
-          않으며 광고·AI 학습·판매에 사용하지 않습니다. 프로젝트 공유와
-          비공개 Drive 연결은 앱에서 언제든 중지할 수 있습니다.
-        </p>
-        <p className="mt-5">
-          <Link
-            href="/policy#privacy"
-            className="text-sm underline underline-offset-2 hover:text-zinc-900 dark:hover:text-zinc-100"
-          >
+      <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
+        <div className="card mx-auto flex max-w-3xl flex-col items-center p-6 text-center sm:p-10">
+          <span className="flex size-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400">
+            <ShieldCheck className="size-6" />
+          </span>
+          <h2 className="mt-5 text-xl font-bold tracking-tight text-balance text-zinc-900 sm:text-2xl dark:text-zinc-50">
+            Drive 데이터는 매개 외 용도로 쓰이지 않습니다
+          </h2>
+          <p className="mt-4 leading-relaxed text-zinc-600 dark:text-zinc-400">
+            공개 링크 또는 사용자가 별도로 읽기 권한을 연결한 비공개 폴더를
+            미리보기·평가·다운로드에 사용합니다. Drive 파일을 수정하거나
+            업로드하지 않으며 광고·AI 학습·판매에 사용하지 않습니다. 프로젝트
+            공유와 비공개 Drive 연결은 앱에서 언제든 중지할 수 있습니다.
+          </p>
+          <Link href="/policy#privacy" className="link mt-3">
             개인정보처리방침 자세히 보기 →
           </Link>
-        </p>
-      </section>
-
-      {/* Final CTA */}
-      <section className="mx-auto flex max-w-3xl flex-col items-center px-6 pb-20 text-center">
-        <h2 className="text-2xl font-bold text-zinc-900 dark:text-zinc-50">
-          지금 시작해 보세요
-        </h2>
-        <p className="mt-3 text-zinc-600 dark:text-zinc-400">
-          본인의 Google Drive 폴더 하나만 있으면 됩니다.
-        </p>
-        <div className="mt-6">
-          <SignInButton />
         </div>
       </section>
 
-      {/* Footer */}
-      <footer className="mx-auto flex max-w-5xl gap-4 px-6 pb-8 pt-4 text-sm text-zinc-600 dark:text-zinc-400">
-        <Link
-          href="/policy#privacy"
-          className="underline underline-offset-2 hover:text-zinc-900 dark:hover:text-zinc-100"
-        >
-          개인정보처리방침
-        </Link>
-        <span aria-hidden="true" className="text-zinc-400 dark:text-zinc-600">
-          ·
-        </span>
-        <Link
-          href="/policy#terms"
-          className="underline underline-offset-2 hover:text-zinc-900 dark:hover:text-zinc-100"
-        >
-          이용약관
-        </Link>
-      </footer>
+      {/* Final CTA */}
+      <section className="mx-auto max-w-6xl px-4 pb-20 sm:px-6">
+        <div className="relative overflow-hidden rounded-3xl bg-linear-to-br from-brand-600 to-violet-600 px-6 py-14 text-center text-white shadow-lift sm:py-16">
+          <div
+            aria-hidden="true"
+            className="absolute -top-24 -right-24 size-72 rounded-full bg-white/10 blur-2xl"
+          />
+          <h2 className="relative text-2xl font-bold tracking-tight sm:text-3xl">
+            지금 시작해 보세요
+          </h2>
+          <p className="relative mt-3 text-brand-100">
+            본인의 Google Drive 폴더 하나만 있으면 됩니다.
+          </p>
+          <div className="relative mt-7 flex justify-center">
+            <SignInButton />
+          </div>
+        </div>
+      </section>
+
+      <SiteFooter />
     </main>
   );
 }
@@ -186,7 +217,7 @@ function SignInButton() {
       onClick={() => {
         window.location.href = loginUrl("/dashboard");
       }}
-      className="flex items-center gap-2 rounded-full border border-zinc-300 bg-white px-6 py-3 text-zinc-800 shadow-sm transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+      className="btn min-h-12 border border-zinc-200 bg-white px-6 text-base text-zinc-800 shadow-soft hover:border-zinc-300 hover:shadow-lift dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-zinc-600"
     >
       <GoogleIcon />
       Google로 시작하기
@@ -194,10 +225,86 @@ function SignInButton() {
   );
 }
 
-function FeatureCard({ title, body }: { title: string; body: string }) {
+function SectionHeading({
+  eyebrow,
+  children,
+}: {
+  eyebrow: string;
+  children: React.ReactNode;
+}) {
   return (
-    <div className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
-      <h3 className="font-semibold text-zinc-900 dark:text-zinc-50">{title}</h3>
+    <div className="text-center">
+      <p className="text-sm font-semibold tracking-wide text-brand-600 uppercase dark:text-brand-300">
+        {eyebrow}
+      </p>
+      <h2 className="mt-2 text-2xl font-bold tracking-tight text-zinc-900 sm:text-3xl dark:text-zinc-50">
+        {children}
+      </h2>
+    </div>
+  );
+}
+
+/** 히어로 하단 장식용 갤러리 목업 — 실제 데이터 없이 그라데이션 타일로 구성 */
+function HeroPreview() {
+  const tiles = [
+    "from-orange-400 to-amber-200",
+    "from-sky-500 to-emerald-200",
+    "from-violet-500 to-pink-300",
+    "from-emerald-500 to-yellow-200",
+    "from-rose-500 to-orange-300",
+    "from-brand-500 to-sky-300",
+    "from-teal-500 to-violet-300",
+    "from-amber-500 to-rose-300",
+  ];
+  return (
+    <div aria-hidden="true" className="mt-14 w-full max-w-4xl">
+      <div className="card overflow-hidden p-2 shadow-lift sm:p-3">
+        <div className="flex items-center gap-1.5 px-2 pb-2 sm:pb-3">
+          <span className="size-2.5 rounded-full bg-zinc-200 dark:bg-zinc-700" />
+          <span className="size-2.5 rounded-full bg-zinc-200 dark:bg-zinc-700" />
+          <span className="size-2.5 rounded-full bg-zinc-200 dark:bg-zinc-700" />
+          <span className="ml-3 h-5 flex-1 rounded-full bg-zinc-100 sm:max-w-xs dark:bg-zinc-800" />
+        </div>
+        <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 sm:gap-2">
+          {tiles.map((tile, i) => (
+            <div
+              key={tile}
+              className={`relative aspect-square overflow-hidden rounded-lg bg-linear-to-br sm:rounded-xl ${tile} ${
+                i >= 6 ? "hidden sm:block" : ""
+              }`}
+            >
+              <div className="absolute inset-x-0 bottom-0 h-1/2 bg-[linear-gradient(160deg,transparent_45%,rgb(0_0_0/0.15)_46%)]" />
+              {(i === 1 || i === 4) && (
+                <span className="absolute top-1.5 right-1.5 flex size-5 items-center justify-center rounded-full bg-brand-600 text-white ring-2 ring-white sm:top-2 sm:right-2 sm:size-6">
+                  <Check className="size-3 sm:size-3.5" strokeWidth={3} />
+                </span>
+              )}
+              {i === 2 && (
+                <Heart className="absolute bottom-1.5 left-1.5 size-4 fill-rose-500 text-rose-500 drop-shadow sm:bottom-2 sm:left-2 sm:size-5" />
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function FeatureCard({
+  icon,
+  title,
+  body,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  body: string;
+}) {
+  return (
+    <div className="card p-6">
+      <span className="flex size-10 items-center justify-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-950/60 dark:text-brand-300">
+        {icon}
+      </span>
+      <h3 className="mt-4 font-semibold text-zinc-900 dark:text-zinc-50">{title}</h3>
       <p className="mt-2 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
         {body}
       </p>
@@ -215,8 +322,8 @@ function Step({
   body: string;
 }) {
   return (
-    <li className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
-      <div className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-600 text-sm font-semibold text-white">
+    <li className="relative rounded-2xl border border-zinc-200/80 bg-background p-6 dark:border-zinc-800">
+      <div className="flex size-9 items-center justify-center rounded-full bg-linear-to-br from-brand-500 to-violet-600 text-sm font-semibold text-white shadow-sm shadow-brand-600/30">
         {n}
       </div>
       <h3 className="mt-4 font-semibold text-zinc-900 dark:text-zinc-50">

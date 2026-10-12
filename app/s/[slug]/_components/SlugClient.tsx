@@ -1,6 +1,8 @@
 "use client";
 
+import Image from "next/image";
 import { usePathname, useSearchParams } from "next/navigation";
+import { KeyRound, PauseCircle } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, ApiError } from "@/lib/api/client";
 import { guestSelectionsQueryKey } from "@/lib/api/query-keys";
@@ -55,7 +57,7 @@ export function SlugClient() {
       <NotFoundScreen
         title="갤러리를 찾을 수 없습니다"
         subtitle="링크를 다시 확인해 주세요."
-        className="flex min-h-screen flex-col items-center justify-center gap-2 bg-zinc-50 p-8 text-center dark:bg-zinc-950"
+        className="flex min-h-screen flex-col items-center justify-center gap-3 bg-background p-8 text-center"
       />
     );
   }
@@ -76,20 +78,34 @@ export function SlugClient() {
   const meta = metaQuery.data;
 
   return (
-    <main className="flex min-h-screen flex-col bg-zinc-50 dark:bg-zinc-950">
+    <main className="flex min-h-dvh flex-col bg-background">
       {/* 헤더 */}
-      <header className="border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="mx-auto flex max-w-5xl items-center px-4 py-3">
-          <h1 className="font-semibold text-zinc-900 dark:text-zinc-50">
+      <header className="sticky top-0 z-30 border-b border-zinc-200/70 bg-white/80 backdrop-blur-md dark:border-zinc-800/80 dark:bg-zinc-950/80">
+        <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4 sm:h-16 sm:px-6">
+          <Image
+            src="/logo.svg"
+            alt=""
+            width={28}
+            height={28}
+            className="shrink-0"
+          />
+          <h1 className="truncate text-base font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
             {meta.title}
           </h1>
         </div>
       </header>
 
       {meta.sharingPaused && !meta.isOwner ? (
-        <p className="p-10 text-center">
-          이 프로젝트의 공유가 일시 중지되었거나 종료되었습니다.
-        </p>
+        <div className="flex flex-1 items-center justify-center p-6">
+          <div className="card flex max-w-sm flex-col items-center gap-3 p-8 text-center">
+            <span className="flex size-12 items-center justify-center rounded-2xl bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
+              <PauseCircle className="size-6" />
+            </span>
+            <p className="text-zinc-700 dark:text-zinc-300">
+              이 프로젝트의 공유가 일시 중지되었거나 종료되었습니다.
+            </p>
+          </div>
+        </div>
       ) : meta.hasAccess && !urlCode ? (
         <>
           {/* 갤러리 */}
@@ -142,9 +158,16 @@ export function SlugClient() {
         </>
       ) : (
         /* 코드 입력 폼 */
-        <div className="flex flex-1 flex-col items-center justify-center p-8">
-          <div className="w-full max-w-sm">
-            <p className="mb-6 text-center text-zinc-500">
+        <div className="relative flex flex-1 flex-col items-center justify-center px-4 py-12">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 -z-0 mx-auto h-80 max-w-2xl bg-[radial-gradient(closest-side,theme(--color-brand-200/60%),transparent)] blur-2xl dark:bg-[radial-gradient(closest-side,theme(--color-brand-900/50%),transparent)]"
+          />
+          <div className="card relative w-full max-w-sm p-6 sm:p-8">
+            <span className="mx-auto mb-4 flex size-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-600 dark:bg-brand-950/60 dark:text-brand-300">
+              <KeyRound className="size-6" />
+            </span>
+            <p className="mb-6 text-center text-zinc-600 dark:text-zinc-400">
               이 갤러리를 보려면 공유 코드가 필요합니다.
             </p>
             <CodeEntryForm

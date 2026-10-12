@@ -2,6 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  Ban,
+  Copy,
+  Pencil,
+  QrCode,
+  RotateCcw,
+  Share2,
+  Users,
+  X,
+} from "lucide-react";
 import { useModalA11y } from "@/lib/use-modal-a11y";
 import { apiFetch } from "@/lib/api/client";
 import { localDateTime } from "@/lib/datetime";
@@ -24,8 +34,10 @@ export interface ShareCode {
   lastActiveAt?: string | null;
   selectionCount?: number;
 }
-interface Project
-  extends Pick<ProjectModel, "purpose" | "allowSelection" | "allowDownload"> {
+interface Project extends Pick<
+  ProjectModel,
+  "purpose" | "allowSelection" | "allowDownload"
+> {
   id: string;
   slug: string;
 }
@@ -129,7 +141,7 @@ function CodeEditor({
   }, [onClose, save.isPending]);
   useModalA11y({ ref, onClose: close, triggerRef });
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
       <form
         ref={ref}
         tabIndex={-1}
@@ -140,16 +152,16 @@ function CodeEditor({
           e.preventDefault();
           save.mutate();
         }}
-        className="max-h-[90vh] w-full max-w-md space-y-4 overflow-auto rounded-xl bg-white p-6 dark:bg-zinc-900"
+        className="max-h-[90vh] w-full max-w-md space-y-4 overflow-auto rounded-2xl border border-zinc-200 bg-white p-6 shadow-lift outline-none dark:border-zinc-800 dark:bg-zinc-900"
       >
-        <h3 className="font-semibold">
+        <h3 className="section-title text-lg">
           {initial
             ? "공유 코드 편집"
             : batch
               ? "수신자별 코드 일괄 발급"
               : "새 공유 코드 발급"}
         </h3>
-        <label className="block text-sm">
+        <label className="field-label block">
           {batch ? "수신자 이름 (한 줄에 한 명)" : "메모 (선택)"}
           {batch ? (
             <textarea
@@ -157,20 +169,21 @@ function CodeEditor({
               onChange={(e) => setMemo(e.target.value)}
               rows={4}
               required
-              className="mt-1 w-full rounded border bg-transparent p-2"
+              className="input mt-1.5 w-full py-2.5 font-normal"
             />
           ) : (
             <input
               value={memo}
               onChange={(e) => setMemo(e.target.value)}
               maxLength={120}
-              className="mt-1 min-h-11 w-full rounded border bg-transparent p-2"
+              className="input mt-1.5 w-full font-normal"
             />
           )}
         </label>
-        <label className="flex min-h-11 items-center gap-2 text-sm">
+        <label className="choice items-center text-sm font-medium text-zinc-800 dark:text-zinc-200">
           <input
             type="checkbox"
+            className="size-4"
             checked={permanent}
             onChange={(e) => setPermanent(e.target.checked)}
           />
@@ -183,16 +196,16 @@ function CodeEditor({
             required
             value={expiry}
             onChange={(e) => setExpiry(e.target.value)}
-            className="min-h-11 w-full rounded border bg-transparent p-2"
+            className="input w-full"
           />
         )}
-        <label className="block text-sm">
+        <label className="field-label block">
           셀렉 권한
           <select
             aria-label="셀렉 권한"
             value={selection}
             onChange={(event) => setSelection(event.target.value)}
-            className="mt-1 min-h-11 w-full rounded border bg-transparent p-2"
+            className="input mt-1.5 w-full font-normal"
           >
             <option value="default">프로젝트 권한에 따름</option>
             <option value="yes" disabled={!permissions.allowSelection}>
@@ -201,18 +214,18 @@ function CodeEditor({
             <option value="no">차단</option>
           </select>
           {!permissions.allowSelection && (
-            <span className="text-xs text-zinc-500">
+            <span className="field-hint mt-1.5 block font-normal">
               현재 프로젝트에서 셀렉이 차단되어 있습니다.
             </span>
           )}
         </label>
-        <label className="block text-sm">
+        <label className="field-label block">
           원본 다운로드
           <select
             aria-label="원본 다운로드"
             value={download}
             onChange={(e) => setDownload(e.target.value)}
-            className="mt-1 min-h-11 w-full rounded border bg-transparent p-2"
+            className="input mt-1.5 w-full font-normal"
           >
             <option value="default">프로젝트 권한에 따름</option>
             <option value="yes" disabled={!permissions.allowDownload}>
@@ -221,12 +234,12 @@ function CodeEditor({
             <option value="no">차단</option>
           </select>
           {!permissions.allowDownload && (
-            <span className="text-xs text-zinc-500">
+            <span className="field-hint mt-1.5 block font-normal">
               현재 프로젝트에서 다운로드가 차단되어 있습니다.
             </span>
           )}
         </label>
-        <label className="block text-sm">
+        <label className="field-label block">
           최대 입장 횟수 (비우면 무제한)
           <input
             type="number"
@@ -234,14 +247,14 @@ function CodeEditor({
             max={1000000}
             value={uses}
             onChange={(e) => setUses(e.target.value)}
-            className="mt-1 min-h-11 w-full rounded border bg-transparent p-2"
+            className="input mt-1.5 w-full font-normal"
           />
         </label>
-        <p className="text-xs text-zinc-500">
+        <p className="field-hint -mt-2">
           새 브라우저에서 코드 인증에 성공할 때 차감합니다. 이미 입장한 세션은
           횟수를 추가로 사용하지 않습니다.
         </p>
-        <label className="block text-sm">
+        <label className="field-label block">
           평가 가능 파일 수 (비우면 무제한)
           <input
             type="number"
@@ -249,27 +262,24 @@ function CodeEditor({
             max={1000000}
             value={limit}
             onChange={(e) => setLimit(e.target.value)}
-            className="mt-1 min-h-11 w-full rounded border bg-transparent p-2"
+            className="input mt-1.5 w-full font-normal"
           />
         </label>
         {save.isError && (
-          <p role="alert" className="text-sm text-red-600">
+          <p role="alert" className="alert alert-error">
             {save.error.message}
           </p>
         )}
-        <div className="flex gap-3">
+        <div className="flex gap-3 pt-2">
           <button
             type="button"
             disabled={save.isPending}
             onClick={close}
-            className="min-h-11 flex-1 rounded border"
+            className="btn btn-secondary flex-1"
           >
             취소
           </button>
-          <button
-            disabled={save.isPending}
-            className="min-h-11 flex-1 rounded bg-blue-600 text-white disabled:opacity-50"
-          >
+          <button disabled={save.isPending} className="btn btn-primary flex-1">
             {save.isPending ? "처리 중…" : initial ? "저장" : "발급"}
           </button>
         </div>
@@ -317,7 +327,7 @@ function ShareLink({ url, onClose }: { url: string; onClose: () => void }) {
     }
   }
   return (
-    <div className="rounded-lg border p-4 text-sm">
+    <div className="mt-3 space-y-3 rounded-xl border bg-zinc-50 p-4 text-sm dark:bg-zinc-950/40">
       {qr && (
         // Locally generated data URL; no remote image optimization is needed.
         // eslint-disable-next-line @next/next/no-img-element
@@ -326,7 +336,7 @@ function ShareLink({ url, onClose }: { url: string; onClose: () => void }) {
           width={240}
           height={240}
           alt="갤러리 공유 QR 코드"
-          className="mx-auto"
+          className="mx-auto rounded-lg border bg-white"
         />
       )}
       <input
@@ -334,23 +344,25 @@ function ShareLink({ url, onClose }: { url: string; onClose: () => void }) {
         readOnly
         value={url}
         onFocus={(e) => e.currentTarget.select()}
-        className="min-h-11 w-full rounded border bg-transparent px-2"
+        className="input w-full font-mono text-xs"
       />
       <div className="flex flex-wrap gap-2">
-        <button className="min-h-11 px-2 underline" onClick={() => void copy()}>
+        <button className="btn btn-secondary" onClick={() => void copy()}>
+          <Copy className="size-4" />
           링크 복사
         </button>
-        <button
-          className="min-h-11 px-2 underline"
-          onClick={() => void share()}
-        >
+        <button className="btn btn-secondary" onClick={() => void share()}>
+          <Share2 className="size-4" />
           기기에서 공유
         </button>
-        <button className="min-h-11 px-2" onClick={onClose}>
+        <button className="btn btn-ghost" onClick={onClose}>
+          <X className="size-4" />
           공유 닫기
         </button>
       </div>
-      <p role="status">{message}</p>
+      <p role="status" className="muted">
+        {message}
+      </p>
     </div>
   );
 }
@@ -435,26 +447,27 @@ export function ShareCodesSection({
     }
   }
   return (
-    <section className="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+    <section className="card p-5 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-semibold">공유 코드</h2>
-        <div className="flex gap-2">
+        <h2 className="section-title">공유 코드</h2>
+        <div className="flex flex-wrap gap-2">
           <button
             ref={triggerRef}
-            className="min-h-11 rounded bg-blue-600 px-3 text-sm text-white"
+            className="btn btn-primary"
             onClick={() => setEditor({ batch: false })}
           >
             + 새 코드 발급
           </button>
           <button
-            className="min-h-11 rounded border px-3 text-sm"
+            className="btn btn-secondary"
             onClick={() => setEditor({ batch: true })}
           >
+            <Users className="size-4" />
             수신자별 일괄 발급
           </button>
         </div>
       </div>
-      <p className="my-3 text-xs text-zinc-500">
+      <p className="muted mt-2 mb-4">
         한 사람에게 하나의 코드를 전달하세요. 같은 코드를 함께 쓰면 평가도 함께
         수정됩니다. 완료 알림은 앱 안에서 확인하며 메시지를 자동 발송하지
         않습니다.
@@ -462,19 +475,22 @@ export function ShareCodesSection({
       {selected.size > 0 && (
         <button
           disabled={action.isPending || selected.size > 50}
-          className="mb-3 min-h-11 px-3 text-sm text-red-600"
+          className="btn btn-danger-ghost mb-3 -ml-2 px-3"
           onClick={() => revoke([...selected])}
         >
+          <Ban className="size-4" />
           선택 {selected.size}개 회수
         </button>
       )}
       {(action.isError || actionError) && (
-        <p role="alert" className="my-2 text-sm text-red-600">
+        <p role="alert" className="alert alert-error mb-3">
           {action.error?.message ?? actionError}
         </p>
       )}
       {codes.length === 0 ? (
-        <p className="text-sm text-zinc-500">아직 공유 코드가 없습니다.</p>
+        <p className="muted rounded-xl border border-dashed px-4 py-8 text-center">
+          아직 공유 코드가 없습니다.
+        </p>
       ) : (
         <ul className="space-y-3">
           {codes.map((code) => {
@@ -484,10 +500,18 @@ export function ShareCodesSection({
                 ? "만료"
                 : "활성";
             return (
-              <li key={code.id} className="rounded-lg border p-3 text-sm">
-                <div className="flex flex-wrap items-center gap-3">
-                  <label className="flex min-h-11 items-center gap-2">
+              <li
+                key={code.id}
+                className={
+                  status === "활성"
+                    ? "rounded-xl border p-4 text-sm"
+                    : "rounded-xl border bg-zinc-50/70 p-4 text-sm dark:bg-zinc-950/30"
+                }
+              >
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <label className="mr-1 flex min-h-11 items-center gap-2.5">
                     <input
+                      className="size-4"
                       aria-label={`${code.memo || code.code} 코드 선택`}
                       type="checkbox"
                       disabled={!!code.revokedAt}
@@ -501,61 +525,82 @@ export function ShareCodesSection({
                         })
                       }
                     />
-                    <code>{code.code}</code>
+                    <code className="rounded-md bg-zinc-100 px-2 py-0.5 font-mono text-sm font-semibold tracking-wide text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100">
+                      {code.code}
+                    </code>
                   </label>
-                  <span>{status}</span>
-                  <strong>{code.memo}</strong>
-                  <button
-                    disabled={action.isPending}
-                    className="min-h-11 px-2 underline"
-                    onClick={() => setEditor({ initial: code, batch: false })}
+                  <span
+                    className={
+                      status === "활성"
+                        ? "badge badge-success"
+                        : status === "만료"
+                          ? "badge badge-warning"
+                          : "badge badge-neutral"
+                    }
                   >
-                    편집
-                  </button>
-                  {status === "활성" && (
-                    <>
-                      <button
-                        className="min-h-11 px-2 underline"
-                        onClick={() => void copy(code)}
-                      >
-                        {copied === code.id ? "복사됨!" : "링크 복사"}
-                      </button>
-                      <button
-                        className="min-h-11 px-2 underline"
-                        onClick={() => setShareId(code.id)}
-                      >
-                        QR·공유
-                      </button>
-                      <button
-                        disabled={action.isPending}
-                        className="min-h-11 px-2 text-red-600"
-                        onClick={() => revoke([code.id])}
-                      >
-                        회수
-                      </button>
-                    </>
-                  )}
-                  {code.submittedAt && !code.revokedAt && (
+                    {status}
+                  </span>
+                  <strong className="font-medium text-zinc-900 dark:text-zinc-100">
+                    {code.memo}
+                  </strong>
+                  <div className="-mx-2 flex w-full flex-wrap items-center gap-x-0.5 sm:mx-0 sm:ml-auto sm:w-auto">
                     <button
                       disabled={action.isPending}
-                      className="min-h-11 px-2 underline"
-                      onClick={() => {
-                        if (
-                          window.confirm(
-                            "이 수신자가 평가를 다시 수정하도록 열까요?",
-                          )
-                        )
-                          action.mutate({
-                            path: `/${code.id}/reopen`,
-                            method: "POST",
-                          });
-                      }}
+                      className="btn btn-ghost px-3"
+                      onClick={() => setEditor({ initial: code, batch: false })}
                     >
-                      평가 재개
+                      <Pencil className="size-4" />
+                      편집
                     </button>
-                  )}
+                    {status === "활성" && (
+                      <>
+                        <button
+                          className="btn btn-ghost px-3"
+                          onClick={() => void copy(code)}
+                        >
+                          <Copy className="size-4" />
+                          {copied === code.id ? "복사됨!" : "링크 복사"}
+                        </button>
+                        <button
+                          className="btn btn-ghost px-3"
+                          onClick={() => setShareId(code.id)}
+                        >
+                          <QrCode className="size-4" />
+                          QR·공유
+                        </button>
+                        <button
+                          disabled={action.isPending}
+                          className="btn btn-danger-ghost px-3"
+                          onClick={() => revoke([code.id])}
+                        >
+                          <Ban className="size-4" />
+                          회수
+                        </button>
+                      </>
+                    )}
+                    {code.submittedAt && !code.revokedAt && (
+                      <button
+                        disabled={action.isPending}
+                        className="btn btn-ghost px-3"
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              "이 수신자가 평가를 다시 수정하도록 열까요?",
+                            )
+                          )
+                            action.mutate({
+                              path: `/${code.id}/reopen`,
+                              method: "POST",
+                            });
+                        }}
+                      >
+                        <RotateCcw className="size-4" />
+                        평가 재개
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <p className="text-xs text-zinc-500">
+                <p className="mt-1 text-xs leading-relaxed text-zinc-500 tabular-nums dark:text-zinc-400">
                   {code.expiresAt
                     ? `만료: ${new Date(code.expiresAt).toLocaleString("ko-KR")}`
                     : "만료 없음"}{" "}
@@ -563,7 +608,14 @@ export function ShareCodesSection({
                   {code.maxUses ? `/${code.maxUses}` : "회"} · 평가{" "}
                   {code.selectionCount ?? 0}
                   {code.maxSelections ? `/${code.maxSelections}` : "개"} ·{" "}
-                  {code.submittedAt ? "최종 제출됨" : "초안"} ·{" "}
+                  <span
+                    className={
+                      code.submittedAt ? "badge badge-brand" : undefined
+                    }
+                  >
+                    {code.submittedAt ? "최종 제출됨" : "초안"}
+                  </span>{" "}
+                  ·{" "}
                   {code.lastActiveAt
                     ? `최근 활동 ${new Date(code.lastActiveAt).toLocaleString("ko-KR")}`
                     : "미접속"}
@@ -580,7 +632,7 @@ export function ShareCodesSection({
         </ul>
       )}
       {action.isPending && (
-        <p role="status" className="mt-2 text-sm">
+        <p role="status" className="muted mt-3">
           처리 중…
         </p>
       )}

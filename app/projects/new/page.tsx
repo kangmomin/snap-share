@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AppHeader } from "@/components/AppHeader";
 import { useRequireAuth } from "@/lib/api/use-require-auth";
 import { ErrorScreen } from "@/components/ErrorScreen";
 import { LoadingScreen } from "@/components/LoadingScreen";
@@ -18,20 +18,17 @@ export default function NewProjectPage() {
   }
 
   return (
-    <main className="min-h-screen bg-zinc-50 dark:bg-zinc-950">
-      <header className="border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="mx-auto flex max-w-2xl items-center px-4 py-3">
-          <Link href="/dashboard" className="text-sm text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200">
-            <span aria-hidden="true">←</span> 대시보드
-          </Link>
-        </div>
-      </header>
-      <div className="mx-auto max-w-2xl px-4 py-8">
-        <h1 className="mb-6 text-2xl font-bold text-zinc-900 dark:text-zinc-50">
+    <div className="min-h-screen bg-background">
+      <AppHeader back={{ href: "/dashboard", label: "대시보드" }} width="max-w-3xl" />
+      <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-10">
+        <h1 className="text-2xl font-bold tracking-tight text-zinc-900 sm:text-3xl dark:text-zinc-50">
           새 프로젝트
         </h1>
+        <p className="muted mt-1 mb-8">
+          Drive 폴더를 연결하고 게스트에게 줄 권한을 정하세요.
+        </p>
         <NewProjectForm />
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }

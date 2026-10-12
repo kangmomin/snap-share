@@ -1,6 +1,14 @@
 "use client";
 
-import Link from "next/link";
+import {
+  Download,
+  FileJson,
+  HardDrive,
+  Link2,
+  LogOut,
+  MonitorSmartphone,
+  TriangleAlert,
+} from "lucide-react";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api/client";
@@ -8,6 +16,7 @@ import { useRequireAuth } from "@/lib/api/use-require-auth";
 import { saveBlob } from "@/lib/download";
 import { LoadingScreen } from "@/components/LoadingScreen";
 import { ErrorScreen } from "@/components/ErrorScreen";
+import { AppHeader } from "@/components/AppHeader";
 
 interface Session {
   id: string;
@@ -78,157 +87,225 @@ export default function AccountPage() {
     return <ErrorScreen message="세션을 확인하지 못했습니다" onRetry={retry} />;
   if (isLoading || !user) return <LoadingScreen />;
   return (
-    <main className="mx-auto max-w-3xl space-y-6 px-4 py-8">
-      <Link className="underline" href="/dashboard">
-        ← 대시보드
-      </Link>
-      <h1 className="text-2xl font-semibold">계정 관리</h1>
-      <p>{user.email}</p>
-      {action.isError && (
-        <p role="alert" className="text-red-600">
-          {action.error.message}
-        </p>
-      )}
-      <section className="space-y-3 rounded-xl border p-5">
-        <h2 className="font-semibold">비공개 Google Drive 연결</h2>
-        <p className="text-sm text-zinc-500">
-          별도 Google 동의로 파일 읽기 권한을 연결합니다. 등록한 프로젝트 폴더와
-          하위 미디어만 수신자에게 공유하며 파일을 수정하거나 업로드하지
-          않습니다. 연결을 해제하면 비공개 프로젝트 조회도 중지됩니다.
-        </p>
-        {drive.isError ? (
-          <button
-            className="min-h-11 underline"
-            onClick={() => void drive.refetch()}
+    <div className="min-h-screen bg-background">
+      <AppHeader
+        back={{ href: "/dashboard", label: "대시보드" }}
+        width="max-w-3xl"
+      />
+      <main className="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6 sm:py-10">
+        <div className="flex items-center gap-4">
+          <span
+            aria-hidden="true"
+            className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br from-brand-500 to-violet-500 text-xl font-semibold text-white shadow-sm shadow-brand-600/30"
           >
-            연결 상태 다시 확인
-          </button>
-        ) : (
-          <p>
-            {drive.isPending
-              ? "확인 중…"
-              : drive.data.connected
-                ? "연결됨"
-                : "연결되지 않음"}
+            {(user.name || user.email).slice(0, 1).toUpperCase()}
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
+              계정 관리
+            </h1>
+            <p className="muted truncate">{user.email}</p>
+          </div>
+        </div>
+        {action.isError && (
+          <p role="alert" className="alert alert-error">
+            {action.error.message}
           </p>
         )}
-        <a
-          className="inline-flex min-h-11 items-center rounded bg-blue-600 px-4 text-white"
-          href="/api/auth/google/start?drive=1&redirect=%2Faccount"
-        >
-          Google에서 읽기 권한 연결
-        </a>
-        {drive.data?.connected && (
+        <section className="card space-y-4 p-5 sm:p-6">
+          <SectionHeader icon={<HardDrive className="size-5" />}>
+            비공개 Google Drive 연결
+          </SectionHeader>
+          <p className="muted">
+            별도 Google 동의로 파일 읽기 권한을 연결합니다. 등록한 프로젝트
+            폴더와 하위 미디어만 수신자에게 공유하며 파일을 수정하거나
+            업로드하지 않습니다. 연결을 해제하면 비공개 프로젝트 조회도
+            중지됩니다.
+          </p>
+          {drive.isError ? (
+            <button className="link" onClick={() => void drive.refetch()}>
+              연결 상태 다시 확인
+            </button>
+          ) : (
+            <p className="flex items-center gap-2 text-sm font-medium text-zinc-800 dark:text-zinc-200">
+              <span
+                aria-hidden="true"
+                className={`size-2 rounded-full ${
+                  drive.data?.connected
+                    ? "bg-emerald-500"
+                    : "bg-zinc-300 dark:bg-zinc-600"
+                }`}
+              />
+              <span>
+                {drive.isPending
+                  ? "확인 중…"
+                  : drive.data.connected
+                    ? "연결됨"
+                    : "연결되지 않음"}
+              </span>
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              className="btn btn-primary"
+              href="/api/auth/google/start?drive=1&redirect=%2Faccount"
+            >
+              <Link2 className="size-4" />
+              Google에서 읽기 권한 연결
+            </a>
+            {drive.data?.connected && (
+              <button
+                className="btn btn-danger-ghost"
+                disabled={action.isPending}
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      "비공개 프로젝트 접근이 중지됩니다. Drive 연결을 해제할까요?",
+                    )
+                  )
+                    action.mutate({ kind: "disconnect" });
+                }}
+              >
+                연결 해제
+              </button>
+            )}
+          </div>
+          <p className="field-hint">
+            앱 연결 해제는 저장한 토큰을 삭제합니다. Google 계정의 앱 권한도
+            제거하려면 Google 계정의 연결된 앱 설정에서 관리하세요.
+          </p>
+        </section>
+        <section className="card space-y-4 p-5 sm:p-6">
+          <SectionHeader icon={<MonitorSmartphone className="size-5" />}>
+            로그인한 기기
+          </SectionHeader>
+          <p className="field-hint">
+            브라우저 정보와 최근 활동 시각으로 기기를 구분합니다.
+          </p>
+          {sessions.isError && (
+            <button className="link" onClick={() => void sessions.refetch()}>
+              기기 목록 다시 불러오기
+            </button>
+          )}
+          <ul className="divide-y divide-zinc-100 rounded-xl border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+            {sessions.data?.map((session) => (
+              <li
+                key={session.id}
+                className="flex items-center justify-between gap-3 py-3 pr-2 pl-4 text-sm"
+              >
+                <div className="min-w-0">
+                  <strong className="flex items-center gap-2 font-medium text-zinc-900 dark:text-zinc-100">
+                    {session.current ? "현재 기기" : "다른 기기"}
+                    {session.current && (
+                      <span
+                        aria-hidden="true"
+                        className="size-1.5 rounded-full bg-emerald-500"
+                      />
+                    )}
+                  </strong>
+                  <p className="mt-0.5 break-all text-xs text-zinc-500 dark:text-zinc-400">
+                    {session.device || "브라우저 정보 없음"}
+                  </p>
+                  <time className="text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
+                    {new Date(session.lastSeenAt).toLocaleString("ko-KR")}
+                  </time>
+                </div>
+                <button
+                  disabled={action.isPending}
+                  className="btn btn-secondary shrink-0 px-3"
+                  onClick={() =>
+                    action.mutate({ kind: "session", id: session.id })
+                  }
+                >
+                  로그아웃
+                </button>
+              </li>
+            ))}
+          </ul>
           <button
-            className="ml-3 min-h-11 underline"
+            className="btn btn-danger-ghost -ml-2 px-3"
             disabled={action.isPending}
             onClick={() => {
               if (
                 window.confirm(
-                  "비공개 프로젝트 접근이 중지됩니다. Drive 연결을 해제할까요?",
+                  "현재 기기를 포함한 모든 기기에서 로그아웃할까요?",
                 )
               )
-                action.mutate({ kind: "disconnect" });
+                action.mutate({ kind: "session", id: "all" });
             }}
           >
-            연결 해제
+            <LogOut className="size-4" />
+            모든 기기 로그아웃
           </button>
-        )}
-        <p className="text-xs text-zinc-500">
-          앱 연결 해제는 저장한 토큰을 삭제합니다. Google 계정의 앱 권한도
-          제거하려면 Google 계정의 연결된 앱 설정에서 관리하세요.
-        </p>
-      </section>
-      <section className="space-y-3 rounded-xl border p-5">
-        <h2 className="font-semibold">로그인한 기기</h2>
-        <p className="text-xs text-zinc-500">
-          브라우저 정보와 최근 활동 시각으로 기기를 구분합니다.
-        </p>
-        {sessions.isError && (
+        </section>
+        <section className="card space-y-4 p-5 sm:p-6">
+          <SectionHeader icon={<FileJson className="size-5" />}>
+            내 데이터
+          </SectionHeader>
+          <p className="muted">
+            계정·소유 프로젝트·평가·변경 기록을 JSON으로 내보냅니다. 로그인
+            토큰과 공유 코드 원문은 포함하지 않습니다.
+          </p>
           <button
-            className="min-h-11 underline"
-            onClick={() => void sessions.refetch()}
+            className="btn btn-secondary"
+            disabled={action.isPending}
+            onClick={() => action.mutate({ kind: "export" })}
           >
-            기기 목록 다시 불러오기
+            <Download className="size-4" />
+            계정 데이터 내보내기
           </button>
-        )}
-        <ul className="space-y-3">
-          {sessions.data?.map((session) => (
-            <li
-              key={session.id}
-              className="flex items-start justify-between gap-3 border-t pt-3 text-sm"
-            >
-              <div className="min-w-0">
-                <strong>{session.current ? "현재 기기" : "다른 기기"}</strong>
-                <p className="break-all text-xs text-zinc-500">
-                  {session.device || "브라우저 정보 없음"}
-                </p>
-                <time>
-                  {new Date(session.lastSeenAt).toLocaleString("ko-KR")}
-                </time>
-              </div>
-              <button
-                disabled={action.isPending}
-                className="min-h-11 shrink-0 px-3 underline"
-                onClick={() =>
-                  action.mutate({ kind: "session", id: session.id })
-                }
-              >
-                로그아웃
-              </button>
-            </li>
-          ))}
-        </ul>
-        <button
-          className="min-h-11 text-red-600 underline"
-          disabled={action.isPending}
-          onClick={() => {
-            if (
-              window.confirm("현재 기기를 포함한 모든 기기에서 로그아웃할까요?")
-            )
-              action.mutate({ kind: "session", id: "all" });
-          }}
-        >
-          모든 기기 로그아웃
-        </button>
-      </section>
-      <section className="space-y-3 rounded-xl border p-5">
-        <h2 className="font-semibold">내 데이터</h2>
-        <p className="text-sm text-zinc-500">
-          계정·소유 프로젝트·평가·변경 기록을 JSON으로 내보냅니다. 로그인 토큰과
-          공유 코드 원문은 포함하지 않습니다.
-        </p>
-        <button
-          className="min-h-11 rounded border px-4"
-          disabled={action.isPending}
-          onClick={() => action.mutate({ kind: "export" })}
-        >
-          계정 데이터 내보내기
-        </button>
-      </section>
-      <section className="space-y-3 rounded-xl border border-red-300 p-5">
-        <h2 className="font-semibold">회원 탈퇴</h2>
-        <p className="text-sm">
-          소유 프로젝트·공유 코드·평가·연결 토큰·세션이 삭제되며 복구할 수
-          없습니다. 다른 소유자의 프로젝트에서는 내 구성원 권한만 제거됩니다.
-        </p>
-        <label className="block text-sm">
-          탈퇴하려면 DELETE 입력
-          <input
-            value={confirmation}
-            onChange={(e) => setConfirmation(e.target.value)}
-            autoComplete="off"
-            className="mt-1 min-h-11 w-full rounded border bg-transparent px-3"
-          />
-        </label>
-        <button
-          disabled={confirmation !== "DELETE" || action.isPending}
-          className="min-h-11 rounded bg-red-600 px-4 text-white disabled:opacity-40"
-          onClick={() => action.mutate({ kind: "delete" })}
-        >
-          계정 영구 삭제
-        </button>
-      </section>
-    </main>
+        </section>
+        <section className="card space-y-4 border-red-200 p-5 sm:p-6 dark:border-red-900/60">
+          <SectionHeader danger icon={<TriangleAlert className="size-5" />}>
+            회원 탈퇴
+          </SectionHeader>
+          <p className="text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
+            소유 프로젝트·공유 코드·평가·연결 토큰·세션이 삭제되며 복구할 수
+            없습니다. 다른 소유자의 프로젝트에서는 내 구성원 권한만 제거됩니다.
+          </p>
+          <label className="field-label block">
+            탈퇴하려면 DELETE 입력
+            <input
+              value={confirmation}
+              onChange={(e) => setConfirmation(e.target.value)}
+              autoComplete="off"
+              className="input mt-1.5 w-full font-mono"
+            />
+          </label>
+          <button
+            disabled={confirmation !== "DELETE" || action.isPending}
+            className="btn btn-danger"
+            onClick={() => action.mutate({ kind: "delete" })}
+          >
+            계정 영구 삭제
+          </button>
+        </section>
+      </main>
+    </div>
+  );
+}
+
+function SectionHeader({
+  icon,
+  danger = false,
+  children,
+}: {
+  icon: React.ReactNode;
+  danger?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-center gap-3">
+      <span
+        className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${
+          danger
+            ? "bg-red-50 text-red-600 dark:bg-red-950/50 dark:text-red-400"
+            : "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"
+        }`}
+      >
+        {icon}
+      </span>
+      <h2 className="section-title">{children}</h2>
+    </div>
   );
 }

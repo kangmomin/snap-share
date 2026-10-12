@@ -8,7 +8,7 @@ interface LoadingScreenProps {
 /** 풀스크린 로딩 스피너 — 페이지/쿼리 로딩 중 공통으로 사용 */
 export function LoadingScreen({
   label = "로딩 중",
-  className = "flex min-h-screen items-center justify-center bg-zinc-50 dark:bg-zinc-950",
+  className = "flex min-h-screen items-center justify-center bg-background",
 }: LoadingScreenProps) {
   return (
     <main className={className}>

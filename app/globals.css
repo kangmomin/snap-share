@@ -1,28 +1,226 @@
 @import "tailwindcss";
 
+/*
+ * 디자인 토큰 — 로고(인디고 → 바이올렛)를 기준으로 한 브랜드 팔레트.
+ * 화면에서는 `brand-*` 유틸리티와 아래 컴포넌트 클래스(.btn, .input, .card …)를 사용한다.
+ */
+@theme {
+  --color-brand-50: #eef2ff;
+  --color-brand-100: #e0e7ff;
+  --color-brand-200: #c7d2fe;
+  --color-brand-300: #a5b4fc;
+  --color-brand-400: #818cf8;
+  --color-brand-500: #6366f1;
+  --color-brand-600: #4f46e5;
+  --color-brand-700: #4338ca;
+  --color-brand-800: #3730a3;
+  --color-brand-900: #312e81;
+  --color-brand-950: #1e1b4b;
+
+  --shadow-soft: 0 1px 2px 0 rgb(24 24 27 / 0.04), 0 4px 16px -4px rgb(24 24 27 / 0.08);
+  --shadow-lift: 0 2px 4px 0 rgb(24 24 27 / 0.04), 0 12px 32px -8px rgb(24 24 27 / 0.16);
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #fafafa;
+  --foreground: #18181b;
+  color-scheme: light;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  /* Geist 에는 한글 글리프가 없어 플랫폼 한글 서체로 이어지도록 폴백을 지정한다. */
+  --font-sans: var(--font-geist-sans), -apple-system, BlinkMacSystemFont,
+    "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", "Malgun Gothic",
+    sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo,
+    monospace;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --background: #09090b;
+    --foreground: #f4f4f5;
+    color-scheme: dark;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+@layer base {
+  /* Tailwind v4 기본 border 색은 currentColor — 색을 지정하지 않은 테두리도 은은하게 보이도록 한다. */
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-zinc-200);
+  }
+  @media (prefers-color-scheme: dark) {
+    *,
+    ::after,
+    ::before,
+    ::backdrop,
+    ::file-selector-button {
+      border-color: var(--color-zinc-800);
+    }
+  }
+
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+    /* 한글이 음절 단위로 끊기지 않도록 어절 단위 줄바꿈, 긴 URL 등은 강제로 줄바꿈 */
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--color-brand-500) 25%, transparent);
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  summary,
+  select:not(:disabled),
+  label:has(> input:not(:disabled)) {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  input[type="checkbox"],
+  input[type="radio"],
+  input[type="range"],
+  progress {
+    accent-color: var(--color-brand-600);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-brand-500);
+    outline-offset: 2px;
+  }
+
+  summary {
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+}
+
+@layer components {
+  /* ── 버튼 ─────────────────────────────────────────────── */
+  .btn {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-medium whitespace-nowrap transition-[background-color,border-color,color,box-shadow,filter] duration-150 select-none disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply bg-brand-600 bg-linear-to-br from-brand-500 to-violet-600 text-white shadow-sm shadow-brand-600/25 hover:brightness-110 active:brightness-95;
+  }
+  .btn-secondary {
+    @apply border border-zinc-200 bg-white text-zinc-800 shadow-xs hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-zinc-600 dark:hover:bg-zinc-800;
+  }
+  .btn-ghost {
+    @apply text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-50;
+  }
+  .btn-danger {
+    @apply bg-red-600 text-white shadow-sm shadow-red-600/20 hover:bg-red-700;
+  }
+  .btn-danger-ghost {
+    @apply text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40;
+  }
+  .btn-icon {
+    @apply min-w-11 px-0;
+  }
+
+  /* 본문 안의 텍스트 링크 / 텍스트형 버튼 */
+  .link {
+    @apply inline-flex min-h-11 items-center gap-1 text-sm font-medium text-brand-600 underline-offset-4 hover:text-brand-700 hover:underline disabled:cursor-not-allowed disabled:opacity-50 dark:text-brand-300 dark:hover:text-brand-200;
+  }
+  .link-inline {
+    @apply font-medium text-brand-600 underline underline-offset-2 hover:text-brand-700 dark:text-brand-300 dark:hover:text-brand-200;
+  }
+
+  /* ── 폼 ───────────────────────────────────────────────── */
+  .input {
+    @apply min-h-11 rounded-xl border border-zinc-300 bg-white px-3.5 text-sm text-zinc-900 shadow-xs transition-[border-color,box-shadow] outline-none placeholder:text-zinc-400 focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-brand-400 dark:focus:ring-brand-400/20;
+  }
+  .field-label {
+    @apply text-sm font-medium text-zinc-700 dark:text-zinc-300;
+  }
+  .field-hint {
+    @apply text-xs leading-relaxed text-zinc-500 dark:text-zinc-400;
+  }
+
+  /* 체크박스/라디오를 감싼 선택 카드 — 체크되면 브랜드 색으로 강조 */
+  .choice {
+    @apply flex min-h-11 items-start gap-3 rounded-xl border border-zinc-200 bg-white p-3.5 transition-colors hover:border-brand-300 has-checked:border-brand-500 has-checked:bg-brand-50/60 has-focus-visible:ring-4 has-focus-visible:ring-brand-500/15 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-brand-700 dark:has-checked:border-brand-400 dark:has-checked:bg-brand-950/40;
+  }
+
+  /* ── 표면 ─────────────────────────────────────────────── */
+  .card {
+    @apply rounded-2xl border border-zinc-200/80 bg-white shadow-soft dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-none;
+  }
+  .section-title {
+    @apply text-base font-semibold tracking-tight text-zinc-900 dark:text-zinc-50;
+  }
+  .muted {
+    @apply text-sm leading-relaxed text-zinc-500 dark:text-zinc-400;
+  }
+
+  /* <details> 접이식 패널 — summary 오른쪽에 회전하는 화살표 */
+  .disclosure > summary {
+    @apply flex min-h-11 items-center justify-between gap-3 font-medium select-none;
+  }
+  .disclosure > summary::after {
+    content: "";
+    @apply size-2 shrink-0 rotate-45 border-r-2 border-b-2 border-zinc-400 transition-transform duration-200;
+  }
+  .disclosure[open] > summary::after {
+    @apply -rotate-135;
+  }
+
+  /* ── 배지 / 알림 ──────────────────────────────────────── */
+  .badge {
+    @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset;
+  }
+  .badge-neutral {
+    @apply bg-zinc-100 text-zinc-700 ring-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:ring-zinc-700;
+  }
+  .badge-brand {
+    @apply bg-brand-50 text-brand-700 ring-brand-200 dark:bg-brand-950/60 dark:text-brand-200 dark:ring-brand-800;
+  }
+  .badge-success {
+    @apply bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:ring-emerald-900;
+  }
+  .badge-warning {
+    @apply bg-amber-50 text-amber-800 ring-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:ring-amber-900;
+  }
+  .badge-danger {
+    @apply bg-red-50 text-red-700 ring-red-200 dark:bg-red-950/50 dark:text-red-300 dark:ring-red-900;
+  }
+
+  .alert {
+    @apply rounded-xl border px-4 py-3 text-sm leading-relaxed;
+  }
+  .alert-error {
+    @apply border-red-200 bg-red-50 text-red-700 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300;
+  }
+  .alert-info {
+    @apply border-brand-200 bg-brand-50 text-brand-900 dark:border-brand-900/60 dark:bg-brand-950/30 dark:text-brand-100;
+  }
+  .alert-warning {
+    @apply border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200;
+  }
+  .alert-success {
+    @apply border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200;
+  }
+
+  /* 브랜드 그라데이션 텍스트 */
+  .text-gradient {
+    @apply bg-linear-to-r from-brand-600 to-violet-500 bg-clip-text text-transparent dark:from-brand-300 dark:to-violet-300;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

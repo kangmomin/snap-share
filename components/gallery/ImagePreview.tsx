@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ImageOff } from "lucide-react";
 
 interface ImagePreviewProps {
   src: string;
@@ -20,10 +21,11 @@ export function ImagePreview({ src, fallbackSrc, alt, className, lazy, onRefresh
 
   if (!current) {
     return (
-      <span className="flex h-full flex-col items-center justify-center gap-2 p-4 text-sm text-zinc-500">
+      <span className="flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-sm text-zinc-500 dark:text-zinc-400">
+        <ImageOff className="size-6 opacity-70" aria-hidden="true" />
         <span>{alt ? `${alt}: ` : ""}미리보기를 불러올 수 없습니다</span>
         {onRefresh && !retried && (
-          <button type="button" className="underline" onClick={async () => {
+          <button type="button" className="btn btn-secondary" onClick={async () => {
             setRetried(true);
             await onRefresh();
             setFailed([]);
@@ -38,7 +40,7 @@ export function ImagePreview({ src, fallbackSrc, alt, className, lazy, onRefresh
       <img src={current} alt={alt} className={className} loading={lazy ? "lazy" : undefined}
         decoding="async" draggable={false} onLoad={() => setLoaded(true)}
         onError={() => { setLoaded(false); setFailed((old) => [...old, current]); }} />
-      {!lazy && !loaded && <span aria-label="미리보기 불러오는 중" className="absolute h-10 w-10 animate-spin rounded-full border-2 border-white/30 border-t-white" />}
+      {!lazy && !loaded && <span aria-label="미리보기 불러오는 중" className="absolute h-10 w-10 animate-spin rounded-full border-2 border-white/25 border-t-white" />}
     </>
   );
 }

@@ -9,8 +9,8 @@ export function Spinner({ size = "lg", label = "로딩 중" }: SpinnerProps) {
   return (
     <div
       className={`${
-        size === "sm" ? "h-8 w-8" : "h-10 w-10"
-      } animate-spin rounded-full border-4 border-zinc-300 border-t-zinc-700`}
+        size === "sm" ? "h-8 w-8 border-[3px]" : "h-10 w-10 border-4"
+      } animate-spin rounded-full border-brand-100 border-t-brand-600 dark:border-zinc-800 dark:border-t-brand-400`}
       role="status"
       aria-label={label}
     />

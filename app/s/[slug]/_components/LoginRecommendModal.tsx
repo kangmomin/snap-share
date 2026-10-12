@@ -65,23 +65,23 @@ function LoginRecommendModalContent({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
-      <div className="absolute inset-0 bg-black/40" onClick={onDismiss} />
+      <div className="absolute inset-0 bg-zinc-950/50 backdrop-blur-sm" onClick={onDismiss} />
       <div
         ref={dialogRef}
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="login-recommend-title"
-        className="relative w-full max-w-sm rounded-t-2xl bg-white p-6 shadow-xl dark:bg-zinc-900 sm:rounded-2xl mx-4 outline-none"
+        className="relative w-full max-w-sm rounded-t-3xl border border-zinc-200/80 bg-white p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-lift outline-none sm:mx-4 sm:rounded-2xl sm:pb-6 dark:border-zinc-800 dark:bg-zinc-900"
       >
         <h2 id="login-recommend-title" className="mb-2 text-base font-semibold text-zinc-900 dark:text-zinc-50">
           Google로 로그인하면 더 편리해요
         </h2>
-        <p className="mb-4 text-sm text-zinc-500">
+        <p className="mb-4 text-sm leading-relaxed text-zinc-500 dark:text-zinc-400">
           로그인하면 내 프로젝트를 만들고 직접 공유할 수 있습니다.
         </p>
 
-        <label className="mb-4 flex items-center gap-2 text-sm text-zinc-600 dark:text-zinc-400">
+        <label className="mb-4 flex min-h-11 items-center gap-2 text-sm text-zinc-600 dark:text-zinc-400">
           <input
             type="checkbox"
             checked={dontShowAgain}
@@ -94,14 +94,14 @@ function LoginRecommendModalContent({
           <button
             type="button"
             onClick={onLogin}
-            className="rounded-full bg-blue-600 py-2.5 text-sm font-medium text-white hover:bg-blue-700 transition-colors"
+            className="btn btn-primary w-full"
           >
             Google로 로그인
           </button>
           <button
             type="button"
             onClick={onDismiss}
-            className="rounded-full py-2.5 text-sm text-zinc-600 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
+            className="btn btn-ghost w-full"
           >
             지금은 둘러보기
           </button>

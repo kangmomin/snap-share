@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import { RefreshCw } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api/client";
 import { useProjectGate } from "@/lib/api/use-project-gate";
 import { ErrorScreen } from "@/components/ErrorScreen";
 import { LoadingScreen } from "@/components/LoadingScreen";
+import { AppHeader } from "@/components/AppHeader";
 import { ActivityHistory } from "@/components/ActivityHistory";
 import { NotFoundScreen } from "@/components/NotFoundScreen";
 import { SelectionResultsView, type Participant } from "./SelectionResultsView";
@@ -92,31 +93,25 @@ export function SelectionsClient() {
   const rows = selectionsQuery.data?.rows ?? [];
 
   return (
-    <main className="min-h-screen bg-zinc-50 dark:bg-zinc-950">
-      <header className="border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
-          <Link
-            href={`/projects/${projectId}`}
-            className="text-sm text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200"
-          >
-            ← {project.title}
-          </Link>
-          <h1 className="font-semibold text-zinc-900 dark:text-zinc-50">
-            셀렉 결과
-          </h1>
-        </div>
-      </header>
+    <main className="min-h-screen bg-background">
+      <AppHeader
+        back={{ href: `/projects/${projectId}`, label: project.title }}
+        title="셀렉 결과"
+      />
 
-      <div className="mx-auto max-w-5xl px-4 py-8">
-        <div className="mb-4 flex flex-wrap items-center gap-4 text-sm">
+      <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-8 sm:px-6">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-zinc-600 dark:text-zinc-400">
           <button
-            className="min-h-11 underline"
+            className="btn btn-secondary"
             disabled={selectionsQuery.isFetching}
             onClick={() => void selectionsQuery.refetch()}
           >
+            <RefreshCw
+              className={`size-4 ${selectionsQuery.isFetching ? "animate-spin" : ""}`}
+            />
             결과 새로고침
           </button>
-          <time>
+          <time className="tabular-nums">
             마지막 동기화:{" "}
             {selectionsQuery.dataUpdatedAt
               ? new Date(selectionsQuery.dataUpdatedAt).toLocaleString("ko-KR")
@@ -125,6 +120,7 @@ export function SelectionsClient() {
           <label className="flex min-h-11 items-center gap-2">
             <input
               type="checkbox"
+              className="size-4"
               checked={polling}
               onChange={(e) => setPolling(e.target.checked)}
             />
@@ -132,7 +128,7 @@ export function SelectionsClient() {
           </label>
         </div>
         {selectionsQuery.isError && (
-          <p role="alert" className="mb-3 text-sm text-red-600">
+          <p role="alert" className="alert alert-error">
             최신 결과를 불러오지 못했습니다. 이전 결과를 표시합니다.
           </p>
         )}

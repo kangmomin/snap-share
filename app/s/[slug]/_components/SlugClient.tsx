@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
-import { KeyRound, PauseCircle } from "lucide-react";
+import { KeyRound, Layers, PauseCircle } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, ApiError } from "@/lib/api/client";
 import { guestSelectionsQueryKey } from "@/lib/api/query-keys";
@@ -35,6 +35,8 @@ interface SlugMeta {
   guest?: GuestPolicy;
   primaryVersionName?: string;
   versions?: GuestVersion[];
+  /** 공유 코드가 기본 버전 접근을 막으면 false */
+  primaryAccessible?: boolean;
 }
 
 export function SlugClient() {
@@ -87,8 +89,12 @@ export function SlugClient() {
 
   const meta = metaQuery.data;
   const versions = meta.versions ?? [];
-  // 공개가 해제된 버전을 보고 있었다면 기본 버전으로 돌아간다.
-  const version = versions.find((v) => v.id === selectedVersion);
+  const primaryAccessible = meta.isOwner || meta.primaryAccessible !== false;
+  // 공개가 해제된 버전을 보고 있었다면 기본 버전으로, 기본 버전을 볼 수 없는 코드면 첫 버전으로 돌아간다.
+  const version =
+    versions.find((v) => v.id === selectedVersion) ??
+    (primaryAccessible ? undefined : versions[0]);
+  const noVisibleVersion = !primaryAccessible && !version;
   const guestDownload = meta.isOwner
     ? true
     : (meta.guest?.allowDownload ?? projectPermissions(meta).allowDownload);
@@ -115,7 +121,9 @@ export function SlugClient() {
               value={version?.id ?? ""}
               onChange={setSelectedVersion}
               tabs={[
-                { id: "", name: meta.primaryVersionName ?? "셀렉" },
+                ...(primaryAccessible
+                  ? [{ id: "", name: meta.primaryVersionName ?? "셀렉" }]
+                  : []),
                 ...versions.map((v) => ({
                   id: v.id,
                   name: v.name,
@@ -135,6 +143,17 @@ export function SlugClient() {
             </span>
             <p className="text-zinc-700 dark:text-zinc-300">
               이 프로젝트의 공유가 일시 중지되었거나 종료되었습니다.
+            </p>
+          </div>
+        </div>
+      ) : meta.hasAccess && !urlCode && noVisibleVersion ? (
+        <div className="flex flex-1 items-center justify-center p-6">
+          <div className="card flex max-w-sm flex-col items-center gap-3 p-8 text-center">
+            <span className="flex size-12 items-center justify-center rounded-2xl bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
+              <Layers className="size-6" />
+            </span>
+            <p className="text-zinc-700 dark:text-zinc-300">
+              이 공유 코드로 볼 수 있는 버전이 아직 없습니다.
             </p>
           </div>
         </div>

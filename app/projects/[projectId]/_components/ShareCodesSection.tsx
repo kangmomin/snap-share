@@ -5,6 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Ban,
   Copy,
+  Layers,
   Pencil,
   QrCode,
   RotateCcw,
@@ -17,6 +18,10 @@ import { apiFetch } from "@/lib/api/client";
 import { localDateTime } from "@/lib/datetime";
 import { updateWithDownloadConfirmation } from "@/lib/api/update-permissions";
 import { projectPermissions, type Project as ProjectModel } from "@/types/api";
+import type { VersionsResponse } from "./ProjectVersionsSection";
+
+/** share_codes.version_ids 에서 기본 버전(프로젝트 폴더)을 가리키는 값 */
+const PRIMARY_VERSION = "primary";
 
 export interface ShareCode {
   id: string;
@@ -33,6 +38,8 @@ export interface ShareCode {
   submittedAt?: string | null;
   lastActiveAt?: string | null;
   selectionCount?: number;
+  /** null 이면 공개된 모든 버전, 배열이면 나열된 버전만 ("primary" = 기본 버전) */
+  versionIds?: string[] | null;
 }
 interface Project extends Pick<
   ProjectModel,
@@ -42,9 +49,18 @@ interface Project extends Pick<
   slug: string;
 }
 
+/** 기본 버전과 추가 버전을 표시 순서대로 나열한다 */
+function versionOptions(versions: VersionsResponse) {
+  return [
+    { id: PRIMARY_VERSION, name: versions.primaryName, published: true },
+    ...versions.versions,
+  ];
+}
+
 function CodeEditor({
   projectId,
   permissions,
+  versions,
   initial,
   batch,
   onClose,
@@ -52,6 +68,7 @@ function CodeEditor({
 }: {
   projectId: string;
   permissions: { allowSelection: boolean; allowDownload: boolean };
+  versions: VersionsResponse;
   initial?: ShareCode;
   batch: boolean;
   onClose: () => void;
@@ -78,6 +95,11 @@ function CodeEditor({
   );
   const [uses, setUses] = useState(initial?.maxUses?.toString() ?? "");
   const [limit, setLimit] = useState(initial?.maxSelections?.toString() ?? "");
+  const options = versionOptions(versions);
+  const [allVersions, setAllVersions] = useState(initial?.versionIds == null);
+  const [chosenVersions, setChosenVersions] = useState(
+    () => new Set(initial?.versionIds ?? options.map((option) => option.id)),
+  );
   const save = useMutation({
     mutationFn: async () => {
       if (!permanent && (!expiry || Date.parse(expiry) <= Date.now()))
@@ -88,6 +110,14 @@ function CodeEditor({
         .filter(Boolean);
       if (batch && (recipients.length < 1 || recipients.length > 50))
         throw new Error("수신자는 1~50명까지 입력해 주세요.");
+      // 삭제된 버전은 서버가 이미 목록에서 뺐으므로 현재 버전만 보낸다.
+      const versionIds = allVersions
+        ? null
+        : options
+            .map((option) => option.id)
+            .filter((id) => chosenVersions.has(id));
+      if (versionIds?.length === 0)
+        throw new Error("접근할 버전을 하나 이상 선택해 주세요.");
       const payload = {
         memo: memo.trim() || null,
         recipients: batch ? recipients : undefined,
@@ -96,6 +126,7 @@ function CodeEditor({
         allowSelection: selection === "default" ? null : selection === "yes",
         maxUses: uses ? Number(uses) : null,
         maxSelections: limit ? Number(limit) : null,
+        versionIds,
       };
       if (initial)
         return updateWithDownloadConfirmation(
@@ -126,6 +157,10 @@ function CodeEditor({
             : initial.allowDownload
               ? "yes"
               : "no",
+        );
+        setAllVersions(initial?.versionIds == null);
+        setChosenVersions(
+          new Set(initial?.versionIds ?? options.map((option) => option.id)),
         );
         return;
       }
@@ -239,6 +274,72 @@ function CodeEditor({
             </span>
           )}
         </label>
+        {(versions.versions.length > 0 || initial?.versionIds != null) && (
+          <fieldset className="flex flex-col gap-2">
+            <legend className="field-label mb-2">접근 가능한 버전</legend>
+            <label className="choice items-center text-sm">
+              <input
+                type="radio"
+                name="code-versions"
+                className="size-4"
+                checked={allVersions}
+                onChange={() => setAllVersions(true)}
+              />
+              <span>
+                공개된 모든 버전
+                <span className="field-hint block">
+                  나중에 추가하는 버전도 자동으로 볼 수 있습니다.
+                </span>
+              </span>
+            </label>
+            <label className="choice items-center text-sm">
+              <input
+                type="radio"
+                name="code-versions"
+                className="size-4"
+                checked={!allVersions}
+                onChange={() => setAllVersions(false)}
+              />
+              선택한 버전만
+            </label>
+            {!allVersions && (
+              <div className="flex flex-col gap-1 pl-7">
+                {options.map((option) => (
+                  <label
+                    key={option.id}
+                    className="flex min-h-11 items-center gap-2.5 text-sm"
+                  >
+                    <input
+                      type="checkbox"
+                      className="size-4"
+                      checked={chosenVersions.has(option.id)}
+                      onChange={(e) =>
+                        setChosenVersions((old) => {
+                          const next = new Set(old);
+                          if (e.target.checked) next.add(option.id);
+                          else next.delete(option.id);
+                          return next;
+                        })
+                      }
+                    />
+                    {option.name}
+                    {!option.published && (
+                      <span className="field-hint">
+                        비공개 — 공개 전에는 보이지 않음
+                      </span>
+                    )}
+                  </label>
+                ))}
+                {!chosenVersions.has(PRIMARY_VERSION) && (
+                  <span className="field-hint">
+                    {versions.primaryName} 버전을 빼면 이 코드로는 평가와 최종
+                    제출을 할 수 없습니다.
+                  </span>
+                )}
+              </div>
+            )}
+          </fieldset>
+        )}
         <label className="field-label block">
           최대 입장 횟수 (비우면 무제한)
           <input
@@ -370,9 +471,11 @@ function ShareLink({ url, onClose }: { url: string; onClose: () => void }) {
 export function ShareCodesSection({
   project,
   codes,
+  versions,
 }: {
   project: Project;
   codes: ShareCode[];
+  versions: VersionsResponse;
 }) {
   const queryClient = useQueryClient();
   const [editor, setEditor] = useState<{
@@ -436,6 +539,13 @@ export function ShareCodesSection({
   }
   function shareUrl(code: ShareCode) {
     return `${window.location.origin}/s/${project.slug}?code=${encodeURIComponent(code.code)}`;
+  }
+  function versionSummary(code: ShareCode) {
+    if (code.versionIds == null) return undefined;
+    const names = versionOptions(versions)
+      .filter((option) => code.versionIds!.includes(option.id))
+      .map((option) => option.name);
+    return names.length ? names.join(", ") : "없음";
   }
   async function copy(code: ShareCode) {
     try {
@@ -620,6 +730,12 @@ export function ShareCodesSection({
                     ? `최근 활동 ${new Date(code.lastActiveAt).toLocaleString("ko-KR")}`
                     : "미접속"}
                 </p>
+                {versionSummary(code) && (
+                  <p className="mt-1 flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+                    <Layers aria-hidden="true" className="size-3.5 shrink-0" />
+                    접근 버전: {versionSummary(code)}
+                  </p>
+                )}
                 {shareId === code.id && (
                   <ShareLink
                     url={shareUrl(code)}
@@ -640,6 +756,7 @@ export function ShareCodesSection({
         <CodeEditor
           projectId={project.id}
           permissions={projectPermissions(project)}
+          versions={versions}
           initial={editor.initial}
           batch={editor.batch}
           onClose={closeEditor}

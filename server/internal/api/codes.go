@@ -39,12 +39,13 @@ func (s *Server) handleIssueCode(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var body struct {
-		Memo           *string `json:"memo"`
-		ExpiresAt      *string `json:"expiresAt"`
-		AllowSelection *bool   `json:"allowSelection"`
-		AllowDownload  *bool   `json:"allowDownload"`
-		MaxUses        *int    `json:"maxUses"`
-		MaxSelections  *int    `json:"maxSelections"`
+		Memo           *string  `json:"memo"`
+		ExpiresAt      *string  `json:"expiresAt"`
+		AllowSelection *bool    `json:"allowSelection"`
+		AllowDownload  *bool    `json:"allowDownload"`
+		MaxUses        *int     `json:"maxUses"`
+		MaxSelections  *int     `json:"maxSelections"`
+		VersionIDs     []string `json:"versionIds"`
 	}
 	// 빈 body 는 허용하되, 잘못된 타입/형식은 400 — 삼키면 만료 없는 코드가 조용히 발급된다
 	if err := decodeOptionalJSON(r, &body); err != nil {
@@ -66,12 +67,17 @@ func (s *Server) handleIssueCode(w http.ResponseWriter, r *http.Request) {
 		expiresAt = t
 	}
 
+	versionIDs, ok := s.codeVersions(w, r, project.ID, body.VersionIDs)
+	if !ok {
+		return
+	}
+
 	code, err := generateUniqueID(r.Context(), 16, s.Store.CodeExists, "공유 코드")
 	if err != nil {
 		internalError(w, "issueCode.code", err)
 		return
 	}
-	created, err := s.Store.IssueCodes(r.Context(), project.ID, []store.NewCode{{Code: code, Memo: body.Memo, ExpiresAt: expiresAt, AllowDownload: body.AllowDownload, AllowSelection: body.AllowSelection, MaxUses: body.MaxUses, MaxSelections: body.MaxSelections}})
+	created, err := s.Store.IssueCodes(r.Context(), project.ID, []store.NewCode{{Code: code, Memo: body.Memo, ExpiresAt: expiresAt, AllowDownload: body.AllowDownload, AllowSelection: body.AllowSelection, MaxUses: body.MaxUses, MaxSelections: body.MaxSelections, VersionIDs: versionIDs}})
 	if err != nil {
 		internalError(w, "issueCode", err)
 		return
@@ -134,6 +140,16 @@ func (s *Server) handleUpdateCode(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if value, ok := raw["versionIds"]; ok {
+		input.VersionIDsSet = true
+		if json.Unmarshal(value, &input.VersionIDs) != nil {
+			writeError(w, 400, "BAD_REQUEST")
+			return
+		}
+		if input.VersionIDs, ok = s.codeVersions(w, r, project.ID, input.VersionIDs); !ok {
+			return
+		}
+	}
 	if v, ok := raw["memo"]; ok {
 		input.MemoSet = true
 		if string(v) != "null" {
@@ -188,6 +204,7 @@ func (s *Server) handleBatchCodes(w http.ResponseWriter, r *http.Request) {
 		AllowDownload  *bool    `json:"allowDownload"`
 		MaxUses        *int     `json:"maxUses"`
 		MaxSelections  *int     `json:"maxSelections"`
+		VersionIDs     []string `json:"versionIds"`
 	}
 	if decodeJSON(r, &body, false) != nil || len(body.Recipients) < 1 || len(body.Recipients) > 50 || !validLimit(body.MaxUses) || !validLimit(body.MaxSelections) {
 		writeError(w, 400, "BAD_REQUEST")
@@ -202,6 +219,10 @@ func (s *Server) handleBatchCodes(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	versionIDs, ok := s.codeVersions(w, r, p.ID, body.VersionIDs)
+	if !ok {
+		return
+	}
 	inputs := []store.NewCode{}
 	for _, name := range body.Recipients {
 		name = strings.TrimSpace(name)
@@ -214,7 +235,7 @@ func (s *Server) handleBatchCodes(w http.ResponseWriter, r *http.Request) {
 			internalError(w, "batchCode", err)
 			return
 		}
-		inputs = append(inputs, store.NewCode{Code: code, Memo: &name, ExpiresAt: expiry, AllowDownload: body.AllowDownload, AllowSelection: body.AllowSelection, MaxUses: body.MaxUses, MaxSelections: body.MaxSelections})
+		inputs = append(inputs, store.NewCode{Code: code, Memo: &name, ExpiresAt: expiry, AllowDownload: body.AllowDownload, AllowSelection: body.AllowSelection, MaxUses: body.MaxUses, MaxSelections: body.MaxSelections, VersionIDs: versionIDs})
 	}
 	rows, err := s.Store.IssueCodes(r.Context(), p.ID, inputs)
 	if err != nil {

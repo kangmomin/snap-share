@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -48,7 +49,8 @@ func (p *Project) GuestPermissions(c *ShareCode) Permissions {
 		return Permissions{}
 	}
 	return Permissions{
-		AllowSelection: p.AllowSelection && (c.AllowSelection == nil || *c.AllowSelection),
+		// 평가는 기본 버전에서만 하므로 기본 버전에 접근할 수 없는 코드는 평가도 할 수 없다.
+		AllowSelection: p.AllowSelection && (c.AllowSelection == nil || *c.AllowSelection) && c.CanAccessVersion(""),
 		AllowDownload:  p.AllowDownload && (c.AllowDownload == nil || *c.AllowDownload),
 	}
 }
@@ -59,6 +61,33 @@ func (p Permissions) LegacyPurpose() string {
 		return "select"
 	}
 	return "download"
+}
+
+// PrimaryVersionID 는 share_codes.version_ids 에서 기본 버전(프로젝트 폴더)을 가리킨다.
+const PrimaryVersionID = "primary"
+
+// CanAccessVersion 은 코드가 버전에 접근할 수 있는지 판단한다 ("" = 기본 버전).
+// 버전 자체의 게스트 공개 여부는 따로 확인해야 한다.
+func (c *ShareCode) CanAccessVersion(id string) bool {
+	if c.VersionIDs == nil {
+		return true
+	}
+	if id == "" {
+		id = PrimaryVersionID
+	}
+	return slices.Contains(c.VersionIDs, id)
+}
+
+func sameVersionAccess(a, b []string) bool {
+	if (a == nil) != (b == nil) || len(a) != len(b) {
+		return false
+	}
+	for _, id := range a {
+		if !slices.Contains(b, id) {
+			return false
+		}
+	}
+	return true
 }
 
 func sameOptionalPermission(a, b *bool) bool {

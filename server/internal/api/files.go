@@ -172,7 +172,7 @@ func (s *Server) handleProjectFiles(w http.ResponseWriter, r *http.Request) {
 	if project == nil {
 		return
 	}
-	project, _, ok := s.withVersion(w, r, project, false)
+	project, _, ok := s.withVersion(w, r, project, nil)
 	if !ok {
 		return
 	}
@@ -189,7 +189,7 @@ func (s *Server) handleProjectFileRaw(w http.ResponseWriter, r *http.Request) {
 	if project == nil {
 		return
 	}
-	project, _, ok := s.withVersion(w, r, project, false)
+	project, _, ok := s.withVersion(w, r, project, nil)
 	if !ok {
 		return
 	}
@@ -204,11 +204,11 @@ func (s *Server) handleProjectFileRaw(w http.ResponseWriter, r *http.Request) {
 // ─── slug 라우트 (owner OR 게스트) ───────────────────────────────────────────
 
 func (s *Server) handleSlugFiles(w http.ResponseWriter, r *http.Request) {
-	project := s.requireSlugAccess(w, r)
+	project, code := s.slugAccess(w, r)
 	if project == nil {
 		return
 	}
-	project, _, ok := s.withVersion(w, r, project, s.sessionUserID(w, r) != project.UserID)
+	project, _, ok := s.withVersion(w, r, project, code)
 	if !ok {
 		return
 	}
@@ -221,21 +221,16 @@ func (s *Server) handleSlugFileRaw(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "Invalid fileId")
 		return
 	}
-	project := s.requireSlugAccess(w, r)
+	project, c := s.slugAccess(w, r)
 	if project == nil {
 		return
 	}
-	guest := s.sessionUserID(w, r) != project.UserID
-	project, version, ok := s.withVersion(w, r, project, guest)
+	project, version, ok := s.withVersion(w, r, project, c)
 	if !ok {
 		return
 	}
 	actor := store.DownloadActor{UserID: project.UserID}
-	if guest {
-		c, ok := s.activeGuest(w, r, project.ID)
-		if !ok {
-			return
-		}
+	if c != nil {
 		if !project.GuestPermissions(c).AllowDownload || (version != nil && !version.AllowDownload) {
 			writeErrorMsg(w, 403, "DOWNLOAD_DISABLED", "이 코드에는 원본 다운로드 권한이 없습니다")
 			return
@@ -383,16 +378,16 @@ func (s *Server) handleProjectThumbnail(w http.ResponseWriter, r *http.Request) 
 	if p == nil {
 		return
 	}
-	if p, _, ok := s.withVersion(w, r, p, false); ok {
+	if p, _, ok := s.withVersion(w, r, p, nil); ok {
 		s.serveThumbnail(w, r, p)
 	}
 }
 func (s *Server) handleSlugThumbnail(w http.ResponseWriter, r *http.Request) {
-	p := s.requireSlugAccess(w, r)
+	p, code := s.slugAccess(w, r)
 	if p == nil {
 		return
 	}
-	if p, _, ok := s.withVersion(w, r, p, s.sessionUserID(w, r) != p.UserID); ok {
+	if p, _, ok := s.withVersion(w, r, p, code); ok {
 		s.serveThumbnail(w, r, p)
 	}
 }

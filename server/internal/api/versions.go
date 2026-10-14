@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 
 	"snapshare/server/internal/store"
@@ -173,11 +174,48 @@ func (s *Server) handleDeleteVersion(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(204)
 }
 
+// codeVersions 는 공유 코드의 접근 버전 목록을 검증하고 중복을 없앤다.
+// nil(JSON null 또는 생략)은 공개된 모든 버전이고, 이 프로젝트에 없는 버전 ID 는 거부한다.
+func (s *Server) codeVersions(w http.ResponseWriter, r *http.Request, projectID string, ids []string) ([]string, bool) {
+	if ids == nil {
+		return nil, true
+	}
+	if len(ids) == 0 || len(ids) > store.MaxProjectVersions+1 {
+		writeErrorMsg(w, 400, "BAD_REQUEST", "접근할 버전을 하나 이상 선택해 주세요")
+		return nil, false
+	}
+	versions, err := s.Store.ListVersions(r.Context(), projectID)
+	if err != nil {
+		internalError(w, "codeVersions", err)
+		return nil, false
+	}
+	known := map[string]bool{store.PrimaryVersionID: true}
+	for _, v := range versions {
+		known[v.ID] = true
+	}
+	out := []string{}
+	for _, id := range ids {
+		if !known[id] {
+			writeErrorMsg(w, 400, "BAD_REQUEST", "프로젝트에 없는 버전입니다")
+			return nil, false
+		}
+		if !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out, true
+}
+
 // withVersion 은 ?version= 으로 지정한 버전의 폴더를 Drive 루트로 하는 프로젝트 사본을 돌려준다.
-// 버전을 지정하지 않으면 (p, nil). 게스트는 공개된 버전만 볼 수 있다. 실패 시 응답을 쓰고 ok=false.
-func (s *Server) withVersion(w http.ResponseWriter, r *http.Request, p *store.Project, guest bool) (*store.Project, *store.ProjectVersion, bool) {
+// 버전을 지정하지 않으면 기본 버전 (p, nil). code 가 있으면(게스트) 공개되어 있고 코드에 허용된
+// 버전만 볼 수 있다. 실패 시 응답을 쓰고 ok=false.
+func (s *Server) withVersion(w http.ResponseWriter, r *http.Request, p *store.Project, code *store.ShareCode) (*store.Project, *store.ProjectVersion, bool) {
 	id := r.URL.Query().Get("version")
 	if id == "" {
+		if code != nil && !code.CanAccessVersion("") {
+			writeError(w, 404, "Not Found")
+			return nil, nil, false
+		}
 		return p, nil, true
 	}
 	if !isUUID(id) {
@@ -189,7 +227,7 @@ func (s *Server) withVersion(w http.ResponseWriter, r *http.Request, p *store.Pr
 		internalError(w, "getVersion", err)
 		return nil, nil, false
 	}
-	if v == nil || (guest && !v.Published) {
+	if v == nil || (code != nil && (!v.Published || !code.CanAccessVersion(v.ID))) {
 		writeError(w, 404, "Not Found")
 		return nil, nil, false
 	}
@@ -204,7 +242,7 @@ func guestVersions(p *store.Project, versions []store.ProjectVersion, isOwner bo
 	out := []map[string]any{}
 	download := isOwner || p.GuestPermissions(code).AllowDownload
 	for _, v := range versions {
-		if !v.Published && !isOwner {
+		if !isOwner && (!v.Published || code == nil || !code.CanAccessVersion(v.ID)) {
 			continue
 		}
 		out = append(out, map[string]any{"id": v.ID, "name": v.Name, "published": v.Published, "allowDownload": download && v.AllowDownload})

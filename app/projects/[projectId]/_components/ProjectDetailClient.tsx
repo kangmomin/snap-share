@@ -118,7 +118,11 @@ export function ProjectDetailClient() {
               onRetry={() => void codesQuery.refetch()}
             />
           ) : (
-            <ShareCodesSection project={project} codes={codesQuery.data} />
+            <ShareCodesSection
+              project={project}
+              codes={codesQuery.data}
+              versions={versions}
+            />
           ))}
 
         {project.role !== "viewer" && versionsQuery.data && (

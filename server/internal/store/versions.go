@@ -94,9 +94,22 @@ func (s *Store) UpdateVersion(ctx context.Context, projectID, versionID string, 
  WHERE project_id=$1::uuid AND id=$2::uuid RETURNING `+versionCols, projectID, versionID, in.Name, in.Published, in.AllowDownload, in.Position))
 }
 
+// DeleteVersion 은 버전을 지우고 공유 코드의 접근 목록에서도 뺀다.
+// 그 버전만 허용했던 코드는 빈 목록이 되어 어떤 버전도 볼 수 없다 (다른 버전으로 넓어지지 않는다).
 func (s *Store) DeleteVersion(ctx context.Context, projectID, versionID string) (bool, error) {
-	tag, err := s.pool.Exec(ctx, `DELETE FROM project_versions WHERE project_id=$1::uuid AND id=$2::uuid`, projectID, versionID)
-	return tag.RowsAffected() > 0, err
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx, `DELETE FROM project_versions WHERE project_id=$1::uuid AND id=$2::uuid`, projectID, versionID)
+	if err != nil || tag.RowsAffected() == 0 {
+		return false, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE share_codes SET version_ids=array_remove(version_ids,$2) WHERE project_id=$1::uuid AND $2=ANY(version_ids)`, projectID, versionID); err != nil {
+		return false, err
+	}
+	return true, tx.Commit(ctx)
 }
 
 func (s *Store) RenamePrimaryVersion(ctx context.Context, projectID, name string) error {

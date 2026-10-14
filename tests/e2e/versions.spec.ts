@@ -69,3 +69,73 @@ test("owner adds a retouch version from a separate Drive link", async ({ page })
   await expect(page.getByRole("tab", { name: "1차 보정" })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: "1차 보정 게스트 공개" })).toBeChecked();
 });
+
+test("owner limits a share code to selected versions", async ({ page }) => {
+  await mockGallery(page, { owner: true });
+  await page.route(`**/api/projects/${projectId}/versions`, (route) =>
+    route.fulfill({
+      json: {
+        primaryName: "셀렉",
+        versions: [{ id: retouch, name: "1차 보정", source: "link", folderId: "edited", published: true, allowDownload: true, position: 0 }],
+      },
+    }),
+  );
+  const code = { id: "44444444-4444-4444-8444-444444444444", code: "ABCD1234", memo: "신부", expiresAt: null, createdAt: "2026-09-08T00:00:00Z", revokedAt: null, versionIds: null as string[] | null };
+  let patched: Record<string, unknown> | undefined;
+  await page.route(`**/api/projects/${projectId}/codes`, (route) => route.fulfill({ json: [code] }));
+  await page.route(`**/api/projects/${projectId}/codes/${code.id}`, (route) => {
+    patched = route.request().postDataJSON();
+    code.versionIds = patched!.versionIds as string[];
+    return route.fulfill({ json: code });
+  });
+  await page.goto(`/projects/${projectId}`);
+  await page.getByRole("button", { name: "편집" }).click();
+  const dialog = page.getByRole("dialog", { name: "공유 코드 편집" });
+  await expect(dialog.getByRole("radio", { name: /공개된 모든 버전/ })).toBeChecked();
+  await dialog.getByRole("radio", { name: "선택한 버전만" }).check();
+  await dialog.getByRole("checkbox", { name: "셀렉" }).uncheck();
+  await expect(dialog.getByText("셀렉 버전을 빼면 이 코드로는 평가와 최종 제출을 할 수 없습니다.")).toBeVisible();
+  await dialog.getByRole("checkbox", { name: "1차 보정" }).uncheck();
+  await dialog.getByRole("button", { name: "저장" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("접근할 버전을 하나 이상 선택해 주세요.");
+  expect(patched).toBeUndefined();
+
+  await dialog.getByRole("checkbox", { name: "1차 보정" }).check();
+  await dialog.getByRole("button", { name: "저장" }).click();
+  await expect(dialog).toBeHidden();
+  expect(patched?.versionIds).toEqual([retouch]);
+  await expect(page.getByText("접근 버전: 1차 보정")).toBeVisible();
+});
+
+test("guest without primary access opens their only allowed version", async ({ page }) => {
+  await mockGallery(page, { select: true });
+  const meta = {
+    id: projectId,
+    title: "Test gallery",
+    allowSelection: true,
+    allowDownload: true,
+    hasAccess: true,
+    isOwner: false,
+    codeId: "22222222-2222-4222-8222-222222222222",
+    folderId: project.folderId,
+    primaryVersionName: "셀렉",
+    primaryAccessible: false,
+    guest: { allowSelection: false, allowDownload: true },
+    versions: [{ id: retouch, name: "1차 보정", published: true, allowDownload: true }],
+  };
+  await page.route("**/api/s/gallery", (route) => route.fulfill({ json: meta }));
+  const versionRequests: string[] = [];
+  await page.route("**/api/s/gallery/files*", (route) => {
+    versionRequests.push(new URL(route.request().url()).searchParams.get("version") ?? "");
+    return route.fulfill({ json: { images: images(2, 10), nextPageToken: null } });
+  });
+  await page.goto("/s/gallery");
+  await expect(page.getByRole("button", { name: "photo10.jpg 크게 보기" })).toBeVisible();
+  expect(versionRequests).not.toContain("");
+  await expect(page.getByRole("tab")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /좋아요/ })).toHaveCount(0);
+
+  meta.versions = [];
+  await page.reload();
+  await expect(page.getByText("이 공유 코드로 볼 수 있는 버전이 아직 없습니다.")).toBeVisible();
+});

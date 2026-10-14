@@ -29,6 +29,8 @@ func versionDrive(t *testing.T, listed *[]string) {
 			return driveResponse(200, `{"id":"externalfolder1","name":"보정","mimeType":"application/vnd.google-apps.folder"}`), nil
 		case "retouch1":
 			return driveResponse(200, `{"id":"retouch1","name":"1차 보정","mimeType":"application/vnd.google-apps.folder","parents":["folder123456"]}`), nil
+		case "root1":
+			return driveResponse(200, `{"id":"root1","name":"a.jpg","mimeType":"image/jpeg","parents":["folder123456"]}`), nil
 		case "otherfolder1":
 			return driveResponse(200, `{"id":"otherfolder1","name":"남의 폴더","mimeType":"application/vnd.google-apps.folder","parents":["elsewhere"]}`), nil
 		case "edit1":
@@ -151,5 +153,94 @@ func TestIntegrationVersionsAreScopedToProjectAndEditors(t *testing.T) {
 		if l := f.request("GET", "/api/projects/"+copy.ID+"/versions", "", f.owner); !strings.Contains(l.Body.String(), "1차 보정") {
 			t.Fatal("duplicate dropped versions", l.Body)
 		}
+	}
+}
+
+func TestIntegrationCodeVersionAccess(t *testing.T) {
+	f := newAPIFixture(t, "select")
+	var listed []string
+	versionDrive(t, &listed)
+	base := "/api/projects/" + f.project.ID
+	first := createVersion(t, f, `{"name":"1차 보정","source":"link","folderUrl":"externalfolder1"}`)["id"].(string)
+	second := createVersion(t, f, `{"name":"2차 보정","source":"subfolder","folderId":"retouch1"}`)["id"].(string)
+	codePath := base + "/codes/" + f.code.ID
+
+	// 기본값(null)은 공개된 모든 버전이다.
+	if meta := f.request("GET", "/api/s/testslug", "", f.cookie).Body.String(); !strings.Contains(meta, first) || !strings.Contains(meta, second) || !strings.Contains(meta, `"primaryAccessible":true`) {
+		t.Fatal(meta)
+	}
+	for _, body := range []string{`{"versionIds":[]}`, `{"versionIds":["11111111-1111-4111-8111-111111111111"]}`, `{"versionIds":"primary"}`} {
+		if w := f.request("PATCH", codePath, body, f.owner); w.Code != 400 {
+			t.Fatal("invalid version list accepted", body, w.Code, w.Body)
+		}
+	}
+
+	// 1차 보정만 허용하면 기본 버전과 2차 보정은 막히고, 평가도 할 수 없다.
+	w := f.request("PATCH", codePath, `{"versionIds":["`+first+`","`+first+`"]}`, f.owner)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"versionIds":["`+first+`"]`) {
+		t.Fatal(w.Code, w.Body)
+	}
+	meta := f.request("GET", "/api/s/testslug", "", f.cookie).Body.String()
+	if !strings.Contains(meta, first) || strings.Contains(meta, second) || !strings.Contains(meta, `"primaryAccessible":false`) || !strings.Contains(meta, `"allowSelection":false`) {
+		t.Fatal(meta)
+	}
+	if w := f.request("GET", "/api/s/testslug/files", "", f.cookie); w.Code != 404 {
+		t.Fatal("primary listed without access", w.Code)
+	}
+	if w := f.request("GET", "/api/s/testslug/files/root1/thumbnail", "", f.cookie); w.Code != 404 {
+		t.Fatal("primary thumbnail without access", w.Code)
+	}
+	if w := f.request("GET", "/api/s/testslug/files?version="+second, "", f.cookie); w.Code != 404 {
+		t.Fatal("disallowed version listed", w.Code)
+	}
+	if w := f.request("GET", "/api/s/testslug/files?version="+first, "", f.cookie); w.Code != 200 {
+		t.Fatal("allowed version blocked", w.Code, w.Body)
+	}
+	if w := f.request("POST", "/api/s/testslug/selections", `{"driveFileId":"root1","liked":true}`, f.cookie); w.Code != 403 {
+		t.Fatal("selection without primary access", w.Code, w.Body)
+	}
+	// 소유자 미리보기는 코드 제한과 무관하다.
+	if w := f.request("GET", "/api/s/testslug/files?version="+second, "", f.owner); w.Code != 200 {
+		t.Fatal("owner preview blocked", w.Code)
+	}
+
+	// 기본 버전을 다시 허용하면 평가가 열리고, null 로 되돌리면 전체 공개 버전이다.
+	if w := f.request("PATCH", codePath, `{"versionIds":["primary"]}`, f.owner); w.Code != 200 {
+		t.Fatal(w.Code, w.Body)
+	}
+	if w := f.request("GET", "/api/s/testslug/files", "", f.cookie); w.Code != 200 {
+		t.Fatal("primary blocked", w.Code)
+	}
+	if w := f.request("POST", "/api/s/testslug/selections", `{"driveFileId":"root1","liked":true}`, f.cookie); w.Code != 200 {
+		t.Fatal("selection blocked with primary access", w.Code, w.Body)
+	}
+	if w := f.request("GET", "/api/s/testslug/files?version="+first, "", f.cookie); w.Code != 404 {
+		t.Fatal("version allowed after narrowing", w.Code)
+	}
+	if w := f.request("PATCH", codePath, `{"versionIds":null}`, f.owner); w.Code != 200 || !strings.Contains(w.Body.String(), `"versionIds":null`) {
+		t.Fatal(w.Code, w.Body)
+	}
+	if w := f.request("GET", "/api/s/testslug/files?version="+second, "", f.cookie); w.Code != 200 {
+		t.Fatal("null did not restore all versions", w.Code)
+	}
+
+	// 버전을 지우면 코드 목록에서도 빠지고, 그 버전만 허용했던 코드는 아무 버전도 보지 못한다.
+	created := f.request("POST", base+"/codes", `{"versionIds":["`+second+`"]}`, f.owner)
+	if created.Code != 201 || !strings.Contains(created.Body.String(), second) {
+		t.Fatal(created.Code, created.Body)
+	}
+	batch := f.request("POST", base+"/codes/batch", `{"recipients":["가","나"],"versionIds":["primary","`+first+`"]}`, f.owner)
+	if batch.Code != 201 || strings.Count(batch.Body.String(), first) != 2 {
+		t.Fatal(batch.Code, batch.Body)
+	}
+	if w := f.request("DELETE", base+"/versions/"+second, "", f.owner); w.Code != 204 {
+		t.Fatal(w.Code)
+	}
+	var remaining []string
+	if err := f.db.QueryRow(t.Context(), `SELECT array_agg(coalesce(array_to_string(version_ids,','),'null') ORDER BY created_at) FROM share_codes`).Scan(&remaining); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(remaining, "|") != "null||primary,"+first+"|primary,"+first {
+		t.Fatal(remaining)
 	}
 }

@@ -60,6 +60,8 @@ type ShareCode struct {
 	MaxSelections  *int       `json:"maxSelections"`
 	SubmittedAt    *time.Time `json:"submittedAt"`
 	LastActiveAt   *time.Time `json:"lastActiveAt"`
+	// nil 이면 공개된 모든 버전, 아니면 나열된 버전만 ("primary" = 기본 버전).
+	VersionIDs []string `json:"versionIds"`
 }
 
 type Selection struct {

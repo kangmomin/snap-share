@@ -13,12 +13,12 @@ import (
 // shareCodeCols: JOIN 쿼리용(테이블 한정), shareCodeReturnCols: 단일 테이블 RETURNING 용.
 // scanShareCode 의 스캔 순서와 반드시 일치해야 한다.
 const shareCodeCols = `share_codes.id::text, share_codes.project_id::text, share_codes.code,
-	share_codes.memo, share_codes.expires_at, share_codes.created_at, share_codes.revoked_at, share_codes.allow_download, share_codes.max_uses, share_codes.use_count, share_codes.max_selections, share_codes.submitted_at, share_codes.last_active_at, share_codes.allow_selection`
+	share_codes.memo, share_codes.expires_at, share_codes.created_at, share_codes.revoked_at, share_codes.allow_download, share_codes.max_uses, share_codes.use_count, share_codes.max_selections, share_codes.submitted_at, share_codes.last_active_at, share_codes.allow_selection, share_codes.version_ids`
 
-const shareCodeReturnCols = `id::text, project_id::text, code, memo, expires_at, created_at, revoked_at, allow_download, max_uses, use_count, max_selections, submitted_at, last_active_at, allow_selection`
+const shareCodeReturnCols = `id::text, project_id::text, code, memo, expires_at, created_at, revoked_at, allow_download, max_uses, use_count, max_selections, submitted_at, last_active_at, allow_selection, version_ids`
 
 func shareCodeDest(c *ShareCode) []any {
-	return []any{&c.ID, &c.ProjectID, &c.Code, &c.Memo, &c.ExpiresAt, &c.CreatedAt, &c.RevokedAt, &c.AllowDownload, &c.MaxUses, &c.UseCount, &c.MaxSelections, &c.SubmittedAt, &c.LastActiveAt, &c.AllowSelection}
+	return []any{&c.ID, &c.ProjectID, &c.Code, &c.Memo, &c.ExpiresAt, &c.CreatedAt, &c.RevokedAt, &c.AllowDownload, &c.MaxUses, &c.UseCount, &c.MaxSelections, &c.SubmittedAt, &c.LastActiveAt, &c.AllowSelection, &c.VersionIDs}
 }
 func scanShareCode(row pgx.Row) (*ShareCode, error) {
 	var c ShareCode
@@ -74,6 +74,7 @@ type NewCode struct {
 	AllowSelection *bool
 	MaxUses        *int
 	MaxSelections  *int
+	VersionIDs     []string
 }
 
 func (s *Store) IssueCodes(ctx context.Context, projectID string, inputs []NewCode) ([]ShareCode, error) {
@@ -91,7 +92,7 @@ func (s *Store) IssueCodes(ctx context.Context, projectID string, inputs []NewCo
 	}
 	out := []ShareCode{}
 	for _, i := range inputs {
-		c, err := scanShareCode(tx.QueryRow(ctx, `INSERT INTO share_codes(project_id,code,memo,expires_at,allow_download,max_uses,max_selections,allow_selection) VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8) RETURNING `+shareCodeReturnCols, projectID, i.Code, i.Memo, i.ExpiresAt, i.AllowDownload, i.MaxUses, i.MaxSelections, i.AllowSelection))
+		c, err := scanShareCode(tx.QueryRow(ctx, `INSERT INTO share_codes(project_id,code,memo,expires_at,allow_download,max_uses,max_selections,allow_selection,version_ids) VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING `+shareCodeReturnCols, projectID, i.Code, i.Memo, i.ExpiresAt, i.AllowDownload, i.MaxUses, i.MaxSelections, i.AllowSelection, i.VersionIDs))
 		if err != nil {
 			return nil, err
 		}
@@ -127,6 +128,8 @@ type UpdateCodeInput struct {
 	MaxUses              *int
 	MaxSelectionsSet     bool
 	MaxSelections        *int
+	VersionIDsSet        bool
+	VersionIDs           []string // nil = 공개된 모든 버전
 }
 
 func (s *Store) UpdateCode(ctx context.Context, codeID, projectID string, input UpdateCodeInput) (*ShareCode, error) {
@@ -193,7 +196,11 @@ func (s *Store) updateCode(ctx context.Context, codeID, projectID string, input 
 		args = append(args, input.MaxSelections)
 		sets = append(sets, fmt.Sprintf("max_selections=$%d", len(args)))
 	}
-	if (input.AllowSelectionSet && !sameOptionalPermission(input.AllowSelection, c.AllowSelection)) || (input.AllowDownloadSet && !sameOptionalPermission(input.AllowDownload, c.AllowDownload)) {
+	if input.VersionIDsSet {
+		args = append(args, input.VersionIDs)
+		sets = append(sets, fmt.Sprintf("version_ids=$%d", len(args)))
+	}
+	if (input.AllowSelectionSet && !sameOptionalPermission(input.AllowSelection, c.AllowSelection)) || (input.AllowDownloadSet && !sameOptionalPermission(input.AllowDownload, c.AllowDownload)) || (input.VersionIDsSet && !sameVersionAccess(input.VersionIDs, c.VersionIDs)) {
 		if err := checkPermissionTransition(ctx, tx, projectID, input.permissionTransition); err != nil {
 			return nil, err
 		}

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"snapshare/server/internal/drive"
 	"snapshare/server/internal/store"
 )
 
@@ -172,6 +173,40 @@ func (s *Server) handleDeleteVersion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(204)
+}
+
+// handleListSubfolders 는 버전으로 연결할 수 있는 루트 폴더의 직속 하위 폴더 목록이다.
+// 갤러리 파일 목록은 하위 폴더를 내려주지 않으므로 버전 추가 화면은 이 목록을 쓴다.
+func (s *Server) handleListSubfolders(w http.ResponseWriter, r *http.Request) {
+	p := s.requireProjectRole(w, r, "editor")
+	if p == nil {
+		return
+	}
+	r, key, ok := s.resolveDrive(w, r, p)
+	if !ok {
+		return
+	}
+	type folder struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}
+	out := []folder{}
+	token := ""
+	for range 10 {
+		page, err := drive.ListImages(r.Context(), key, p.FolderID, 1000, token, drive.ResourceKey(p.FolderID, p.ResourceKey))
+		if err != nil {
+			writeDriveError(w, "versions.subfolders", err)
+			return
+		}
+		for _, f := range page.Folders {
+			out = append(out, folder{ID: f.ID, Name: f.Name})
+		}
+		if page.NextPageToken == nil || *page.NextPageToken == token {
+			break
+		}
+		token = *page.NextPageToken
+	}
+	writeJSON(w, 200, map[string]any{"folders": out})
 }
 
 // codeVersions 는 공유 코드의 접근 버전 목록을 검증하고 중복을 없앤다.

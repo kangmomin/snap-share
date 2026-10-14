@@ -90,14 +90,15 @@ func (s *Server) serveFileList(w http.ResponseWriter, r *http.Request, project *
 		return
 	}
 	result.Breadcrumbs = breadcrumbs
+	// 하위 폴더는 누구에게도 노출하지 않는다 (resolveFolderPath 가 ?path= 도 거부한다).
+	result.Folders = []drive.Image{}
 	base := strings.TrimSuffix(r.URL.Path, "/")
-	query := url.Values{"path": {r.URL.Query().Get("path")}}
+	query := url.Values{}
 	if version := r.URL.Query().Get("version"); version != "" {
 		query.Set("version", version)
 	}
 	for i := range result.Images {
 		item := &result.Images[i]
-		item.FolderPath = r.URL.Query().Get("path")
 		item.RawURL = base + "/" + url.PathEscape(item.ID) + "/raw?" + query.Encode()
 		item.PreviewURL = base + "/" + url.PathEscape(item.ID) + "/preview?" + query.Encode()
 		if project.ShareMode == "private" && item.ThumbnailURL != "" {
@@ -317,32 +318,14 @@ func (s *Server) fileInFolder(r *http.Request, p *store.Project, key, id string,
 	}
 }
 
-func (s *Server) resolveFolderPath(r *http.Request, p *store.Project, key string) (*store.Project, []drive.Breadcrumb, error) {
+// resolveFolderPath 는 파일 요청의 기준 폴더를 돌려준다. 하위 폴더 탐색은 지원하지 않으므로
+// ?path= 가 있으면 404 — 버전 폴더나 숨긴 하위 폴더를 경로로 우회해 열지 못하게 한다.
+func (s *Server) resolveFolderPath(r *http.Request, p *store.Project, _ string) (*store.Project, []drive.Breadcrumb, error) {
+	if r.URL.Query().Get("path") != "" {
+		return nil, nil, &drive.StatusError{Code: 404}
+	}
 	folder := *p
-	crumbs := []drive.Breadcrumb{{ID: p.FolderID, Name: p.Title, Path: ""}}
-	raw := r.URL.Query().Get("path")
-	if raw == "" {
-		return &folder, crumbs, nil
-	}
-	parts := strings.Split(raw, "/")
-	if len(parts) > 10 {
-		return nil, nil, &drive.StatusError{Code: 400}
-	}
-	seen := map[string]bool{p.FolderID: true}
-	for index, id := range parts {
-		if seen[id] || !fileIDRe.MatchString(id) {
-			return nil, nil, &drive.StatusError{Code: 400}
-		}
-		seen[id] = true
-		meta, err := s.fileInFolder(r, &folder, key, id, true)
-		if err != nil {
-			return nil, nil, err
-		}
-		folder.FolderID = id
-		folder.ResourceKey = meta.ResourceKey
-		crumbs = append(crumbs, drive.Breadcrumb{ID: id, Name: meta.Name, Path: strings.Join(parts[:index+1], "/")})
-	}
-	return &folder, crumbs, nil
+	return &folder, []drive.Breadcrumb{{ID: p.FolderID, Name: p.Title, Path: ""}}, nil
 }
 func (s *Server) serveThumbnail(w http.ResponseWriter, r *http.Request, p *store.Project) {
 	r, key, ok := s.resolveDrive(w, r, p)

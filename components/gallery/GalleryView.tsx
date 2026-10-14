@@ -68,13 +68,11 @@ class DriveApiError extends ApiError {}
 
 async function fetchImages(
   endpoint: string,
-  path: string,
   version: string | undefined,
   pageToken?: string,
   signal?: AbortSignal,
 ): Promise<ListImagesResult> {
   const params = new URLSearchParams();
-  if (path) params.set("path", path);
   if (version) params.set("version", version);
   if (pageToken) params.set("pageToken", pageToken);
   try {
@@ -106,7 +104,6 @@ export function GalleryView({
   const [viewMode, setViewMode] = useState<"grid" | "reels">("grid");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [currentFileId, setCurrentFileId] = useState<string>();
-  const [folderPath, setFolderPath] = useState("");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<SortKey>("natural");
   const [filterChoice, setFilter] = useState<Filter>("all");
@@ -187,10 +184,7 @@ export function GalleryView({
     mutationFn: async ({ image, patch }) => {
       if (!selectionsEndpoint || !codeId)
         throw new Error("평가자 정보를 다시 확인해 주세요");
-      const query = image.folderPath
-        ? `?${new URLSearchParams({ path: image.folderPath })}`
-        : "";
-      await apiFetch(`${selectionsEndpoint}${query}`, {
+      await apiFetch(selectionsEndpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ driveFileId: image.id, codeId, ...patch }),
@@ -312,9 +306,9 @@ export function GalleryView({
   );
 
   const filesQuery = useInfiniteQuery({
-    queryKey: [...queryKey, version ?? "", folderPath],
+    queryKey: [...queryKey, version ?? ""],
     queryFn: ({ pageParam, signal }) =>
-      fetchImages(listEndpoint, folderPath, version, pageParam, signal),
+      fetchImages(listEndpoint, version, pageParam, signal),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextPageToken ?? undefined,
     retry: (count, err) =>
@@ -333,14 +327,10 @@ export function GalleryView({
   } = filesQuery;
   const allImages = useMemo(() => {
     const seen = new Set<string>();
-    return (data?.pages.flatMap((p) => p.images) ?? [])
-      .filter((image) => !seen.has(image.id) && !!seen.add(image.id))
-      .map((image) => ({ ...image, folderPath }));
-  }, [data, folderPath]);
-  const folders = useMemo(
-    () => data?.pages.flatMap((p) => p.folders ?? []) ?? [],
-    [data],
-  );
+    return (data?.pages.flatMap((p) => p.images) ?? []).filter(
+      (image) => !seen.has(image.id) && !!seen.add(image.id),
+    );
+  }, [data]);
   const images = useMemo(() => {
     const list = allImages.filter((image) => {
       if (!image.name.toLocaleLowerCase().includes(search.toLocaleLowerCase()))
@@ -384,7 +374,6 @@ export function GalleryView({
       !isLoading &&
       !isError &&
       allImages.length === 0 &&
-      folders.length === 0 &&
       hasNextPage &&
       !isFetchingNextPage
     )
@@ -393,7 +382,6 @@ export function GalleryView({
     isLoading,
     isError,
     allImages.length,
-    folders.length,
     hasNextPage,
     isFetchingNextPage,
     fetchNextPage,
@@ -439,16 +427,6 @@ export function GalleryView({
     const s = guestSelections.get(image.id);
     return s?.liked || s?.rating != null;
   }).length;
-  function changeFolder(path: string) {
-    loadingAllRef.current = false;
-    setLoadingAll(false);
-    setFolderPath(path);
-    setSelected(new Set());
-    setCurrentFileId(undefined);
-    setViewMode("grid");
-    setSearch("");
-    setFilter("all");
-  }
   async function loadAll() {
     loadingAllRef.current = true;
     setLoadingAll(true);
@@ -509,29 +487,6 @@ export function GalleryView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <nav
-        aria-label="폴더 경로"
-        className="flex flex-wrap items-center gap-x-0.5 border-b px-2 py-0.5 text-sm sm:px-3"
-      >
-        {(
-          data?.pages[0]?.breadcrumbs ?? [
-            { id: "root", name: "전체 폴더", path: "" },
-          ]
-        ).map((crumb, i, crumbs) => (
-          <span
-            key={crumb.id}
-            className="flex items-center text-zinc-300 dark:text-zinc-600"
-          >
-            {i > 0 && " / "}
-            <button
-              className={`inline-flex min-h-11 max-w-[60vw] items-center truncate rounded-lg px-2 transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800 ${i === crumbs.length - 1 ? "font-semibold text-zinc-900 dark:text-zinc-50" : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-50"}`}
-              onClick={() => changeFolder(crumb.path)}
-            >
-              {crumb.name}
-            </button>
-          </span>
-        ))}
-      </nav>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b px-3 py-2 sm:px-4">
         <button
           className="btn btn-secondary px-3.5 aria-pressed:border-brand-300 aria-pressed:bg-brand-50 aria-pressed:text-brand-700 dark:aria-pressed:border-brand-700 dark:aria-pressed:bg-brand-950/50 dark:aria-pressed:text-brand-200"
@@ -561,12 +516,12 @@ export function GalleryView({
               if (loadingAll) {
                 loadingAllRef.current = false;
                 void queryClient.cancelQueries({
-                  queryKey: [...queryKey, folderPath],
+                  queryKey: [...queryKey, version ?? ""],
                 });
               } else void loadAll();
             }}
           >
-            {loadingAll ? "전체 불러오기 취소" : "현재 폴더 모두 불러오기"}
+            {loadingAll ? "전체 불러오기 취소" : "모두 불러오기"}
           </button>
         )}
       </div>
@@ -640,21 +595,6 @@ export function GalleryView({
           표시된 {images.length}개 선택
         </button>
       </div>
-      {folders.length > 0 && (
-        <div className="flex gap-2 overflow-x-auto overscroll-x-contain border-b px-3 py-2.5 sm:flex-wrap sm:px-4">
-          {folders.map((folder) => (
-            <button
-              key={folder.id}
-              className="btn btn-secondary shrink-0 rounded-xl px-3.5"
-              onClick={() =>
-                changeFolder([folderPath, folder.id].filter(Boolean).join("/"))
-              }
-            >
-              📁 {folder.name}
-            </button>
-          ))}
-        </div>
-      )}
       {allowSelection && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b bg-brand-50/40 px-3 py-2.5 text-sm sm:px-4 dark:bg-brand-950/20">
           <span className="text-zinc-700 dark:text-zinc-300">

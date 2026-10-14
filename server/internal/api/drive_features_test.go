@@ -33,24 +33,31 @@ func TestFeaturePrivateNestedFolderBoundary(t *testing.T) {
 			return driveResponse(200, `{"name":"Outside","mimeType":"application/vnd.google-apps.folder","parents":["outside-root"]}`), nil
 		case strings.HasSuffix(r.URL.Path, "/image"):
 			return driveResponse(200, `{"name":"image.jpg","mimeType":"image/jpeg","parents":["child"]}`), nil
+		case strings.HasSuffix(r.URL.Path, "/root-image"):
+			return driveResponse(200, `{"name":"root.jpg","mimeType":"image/jpeg","parents":["folder123456"]}`), nil
 		default:
-			return driveResponse(200, `{"files":[{"id":"image","name":"image.jpg","mimeType":"image/jpeg","thumbnailLink":"https://lh3.googleusercontent.com/photo=s220","size":"50"}]}`), nil
+			return driveResponse(200, `{"files":[{"id":"root-image","name":"root.jpg","mimeType":"image/jpeg","thumbnailLink":"https://lh3.googleusercontent.com/photo=s220","size":"50"},{"id":"child","name":"Session","mimeType":"application/vnd.google-apps.folder"}]}`), nil
 		}
 	})
-	w := f.request("GET", "/api/s/testslug/files?path=child", "", f.cookie)
-	if w.Code != 200 || !strings.Contains(w.Body.String(), "/thumbnail?") || !strings.Contains(w.Body.String(), `"name":"Session"`) {
+	// 하위 폴더는 목록에 나오지 않는다.
+	w := f.request("GET", "/api/s/testslug/files", "", f.cookie)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "/thumbnail?") || strings.Contains(w.Body.String(), "Session") || !strings.Contains(w.Body.String(), `"folders":[]`) {
 		t.Fatal(w.Code, w.Body)
 	}
 	if strings.Contains(w.Body.String(), "PRIVATE_TEST_ACCESS") || strings.Contains(w.Body.String(), "googleusercontent") {
 		t.Fatal("private credential/link leaked", w.Body)
 	}
-	for _, path := range []string{"/files?path=foreign", "/files/image/raw?path=foreign", "/files/image/raw", "/files?path=child/child"} {
+	// 경로로 하위 폴더를 직접 열 수도 없다 (소유자 포함).
+	for _, path := range []string{"/files?path=child", "/files/image/raw?path=child", "/files/image/thumbnail?path=child", "/files?path=foreign", "/files/image/raw?path=foreign", "/files/image/raw", "/files?path=child/child"} {
 		w := f.request("GET", "/api/s/testslug"+path, "", f.cookie)
 		if w.Code != 404 && w.Code != 400 {
 			t.Fatal("root escape", path, w.Code, w.Body)
 		}
 	}
-	if w := f.request("GET", "/api/s/testslug/files/image/raw?path=child", "", f.cookie); w.Code != 200 || w.Body.String() != "private bytes" {
+	if w := f.request("GET", "/api/projects/"+f.project.ID+"/files?path=child", "", f.owner); w.Code != 404 {
+		t.Fatal("owner opened a subfolder", w.Code)
+	}
+	if w := f.request("GET", "/api/s/testslug/files/root-image/raw", "", f.cookie); w.Code != 200 || w.Body.String() != "private bytes" {
 		t.Fatal(w.Code, w.Body)
 	}
 	row, err := f.server.Store.DriveCredential(t.Context(), "owner")
@@ -60,7 +67,7 @@ func TestFeaturePrivateNestedFolderBoundary(t *testing.T) {
 	if w := f.request("DELETE", "/api/account/drive", "", f.owner); w.Code != 204 {
 		t.Fatal(w.Code, w.Body)
 	}
-	if w := f.request("GET", "/api/s/testslug/files?path=child", "", f.cookie); w.Code != 409 {
+	if w := f.request("GET", "/api/s/testslug/files", "", f.cookie); w.Code != 409 {
 		t.Fatal("disconnect did not stop access", w.Code)
 	}
 }

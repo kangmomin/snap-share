@@ -139,3 +139,25 @@ test("guest without primary access opens their only allowed version", async ({ p
   await page.reload();
   await expect(page.getByText("이 공유 코드로 볼 수 있는 버전이 아직 없습니다.")).toBeVisible();
 });
+
+test("owner picks a version subfolder from the dedicated subfolder list", async ({ page }) => {
+  await mockGallery(page, { owner: true });
+  let created: Record<string, unknown> | undefined;
+  await page.route(`**/api/projects/${projectId}/versions`, (route) => {
+    if (route.request().method() === "POST") {
+      created = route.request().postDataJSON();
+      return route.fulfill({ status: 201, json: { id: retouch, ...created } });
+    }
+    return route.fulfill({ json: { primaryName: "셀렉", versions: [] } });
+  });
+  await page.route(`**/api/projects/${projectId}/subfolders`, (route) =>
+    route.fulfill({ json: { folders: [{ id: "retouch1", name: "보정본" }] } }),
+  );
+  await page.goto(`/projects/${projectId}`);
+  await page.getByRole("button", { name: "버전 추가" }).click();
+  await page.getByRole("radio", { name: "프로젝트 폴더의 하위 폴더" }).check();
+  await page.getByRole("combobox").filter({ hasText: "폴더를 선택하세요" }).selectOption("retouch1");
+  await page.getByRole("button", { name: "버전 추가" }).click();
+  await expect.poll(() => created?.folderId).toBe("retouch1");
+  expect(created?.source).toBe("subfolder");
+});

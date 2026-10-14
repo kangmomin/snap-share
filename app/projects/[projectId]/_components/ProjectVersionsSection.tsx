@@ -14,7 +14,6 @@ import {
 } from "lucide-react";
 import { apiFetch } from "@/lib/api/client";
 import type { ProjectVersion } from "@/types/api";
-import type { ListImagesResult } from "@/types/drive";
 
 export interface VersionsResponse {
   primaryName: string;
@@ -332,8 +331,8 @@ function AddVersionForm({
   const folders = useQuery({
     queryKey: ["project-subfolders", projectId],
     queryFn: ({ signal }) =>
-      apiFetch<ListImagesResult>(
-        `/api/projects/${projectId}/files?pageSize=1000`,
+      apiFetch<{ folders: { id: string; name: string }[] }>(
+        `/api/projects/${projectId}/subfolders`,
         { signal },
       ),
     enabled: source === "subfolder",

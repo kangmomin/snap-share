@@ -138,7 +138,7 @@ test("loaded search remains scoped and explicit load-all extends it", async ({
   await page.getByLabel("불러온 파일명 검색").fill("photo51");
   await expect(page.getByText("조건에 맞는 파일이 없습니다")).toBeVisible();
   expect(requests).toBe(1);
-  await page.getByRole("button", { name: "현재 폴더 모두 불러오기" }).click();
+  await page.getByRole("button", { name: "모두 불러오기" }).click();
   await expect(page.locator("[data-file-id]")).toHaveCount(1);
   await expect(
     page.getByRole("button", { name: "photo51.jpg 크게 보기" }),
@@ -157,47 +157,27 @@ test("loaded search remains scoped and explicit load-all extends it", async ({
   );
 });
 
-test("nested folder navigation resets temporary selection and sends bound path", async ({
-  page,
-}) => {
+test("subfolders are never shown or requested by path", async ({ page }) => {
   await mockGallery(page);
+  const paths: (string | null)[] = [];
   await page.route("**/api/s/gallery/files*", (route) => {
-    const nested =
-      new URL(route.request().url()).searchParams.get("path") === "child";
+    paths.push(new URL(route.request().url()).searchParams.get("path"));
     return route.fulfill({
+      // 서버가 폴더를 내려주더라도 갤러리는 탐색 UI 를 만들지 않는다.
       json: {
-        images: images(2, nested ? 10 : 0),
-        folders: nested ? [] : [{ id: "child", name: "Session" }],
-        breadcrumbs: [
-          { id: "root", name: "Root", path: "" },
-          ...(nested ? [{ id: "child", name: "Session", path: "child" }] : []),
-        ],
+        images: images(2),
+        folders: [{ id: "child", name: "Session" }],
         nextPageToken: null,
       },
     });
   });
   await page.goto("/s/gallery");
-  await page
-    .getByRole("checkbox", { name: "photo0.jpg 다운로드 선택", exact: true })
-    .click();
-  await page.getByRole("button", { name: "📁 Session" }).click();
-  await expect(page.getByText("다운로드 대상 1개")).toHaveCount(0);
   await expect(
-    page.getByRole("navigation", { name: "폴더 경로" }),
-  ).toContainText("Session");
-  await page
-    .getByRole("checkbox", { name: "photo10.jpg 다운로드 선택", exact: true })
-    .click();
-  await page.getByRole("button", { name: "다운로드", exact: true }).click();
-  let path = "";
-  await page.route("**/api/s/gallery/files/image10/raw?*", (route) => {
-    path = new URL(route.request().url()).searchParams.get("path")!;
-    return route.fulfill({ body: "image", contentType: "image/jpeg" });
-  });
-  const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "ZIP으로 다운로드" }).click();
-  await download;
-  expect(path).toBe("child");
+    page.getByRole("checkbox", { name: "photo0.jpg 다운로드 선택", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: /Session/ })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "폴더 경로" })).toHaveCount(0);
+  expect(paths.every((path) => path === null)).toBe(true);
 });
 
 test("comparison zoom and media preview respect original access", async ({

@@ -123,6 +123,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 
 	// 버전 (셀렉 / n차 보정)
 	handle("GET /api/projects/{projectId}/versions", s.handleListVersions)
+	handle("GET /api/projects/{projectId}/subfolders", s.handleListSubfolders)
 	handle("POST /api/projects/{projectId}/versions", s.handleCreateVersion)
 	handle("PATCH /api/projects/{projectId}/versions/{versionId}", s.handleUpdateVersion)
 	handle("DELETE /api/projects/{projectId}/versions/{versionId}", s.handleDeleteVersion)

@@ -70,6 +70,19 @@ func TestIntegrationVersionsSwapDriveRootAndRespectPublishing(t *testing.T) {
 		t.Fatal("non-child subfolder accepted", w.Code, w.Body)
 	}
 	sub := createVersion(t, f, `{"name":"2차 보정","source":"subfolder","folderId":"retouch1","published":false}`)
+	// 버전 추가 화면용 하위 폴더 목록은 편집자에게만 보이고, 갤러리 목록에는 폴더가 없다.
+	if w := f.request("GET", base+"/subfolders", "", f.owner); w.Code != 200 || w.Body.String() != `{"folders":[{"id":"retouch1","name":"1차 보정"}]}`+"\n" {
+		t.Fatal(w.Code, w.Body)
+	}
+	if w := f.request("GET", base+"/subfolders", "", f.cookie); w.Code != 401 {
+		t.Fatal("guest listed subfolders", w.Code)
+	}
+	if w := f.request("GET", base+"/files", "", f.owner); w.Code != 200 || strings.Contains(w.Body.String(), "retouch1") {
+		t.Fatal("gallery listed a subfolder", w.Code, w.Body)
+	}
+	if w := f.request("GET", "/api/s/testslug/files?path=retouch1", "", f.cookie); w.Code != 404 {
+		t.Fatal("guest opened a version subfolder by path", w.Code)
+	}
 
 	// 게스트 메타에는 공개 버전만, 폴더 ID 없이 노출된다.
 	meta := f.request("GET", "/api/s/testslug", "", f.cookie).Body.String()
